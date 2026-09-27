@@ -1,34 +1,15 @@
 mod commands;
 mod core;
+mod platform;
+mod scheduler;
 mod settings;
+mod timer;
+mod tray;
+mod ui;
 
 use crate::core::Core;
 use std::sync::Mutex;
-use tauri::{
-    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder,
-};
-
-const SETTINGS_WINDOW: &str = "settings";
-
-/// Opens the settings window, or focuses it if it is already open.
-fn open_settings(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(SETTINGS_WINDOW) {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
-        return;
-    }
-    let result = WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App("index.html".into()))
-        .title("Settings")
-        .inner_size(560.0, 720.0)
-        .min_inner_size(440.0, 400.0)
-        .build();
-    if let Err(e) = result {
-        eprintln!("failed to open settings window: {e}");
-    }
-}
+use tauri::{Manager, RunEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
@@ -43,29 +24,12 @@ pub fn run() {
             let file = settings::load_or_init(&dir)?;
             app.manage(Mutex::new(Core::new(dir, file)));
 
-            let settings_item = MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?;
-            // Placeholder: toggling does nothing yet.
-            let meeting_item = CheckMenuItem::with_id(app, "meeting", "Meeting mode", true, false, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(
-                app,
-                &[&settings_item, &meeting_item, &PredefinedMenuItem::separator(app)?, &quit_item],
-            )?;
+            tray::create(app)?;
+            timer::start(app.handle().clone());
 
-            TrayIconBuilder::new()
-                .icon(app.default_window_icon().expect("bundle icon missing").clone())
-                .tooltip("screen-break-app")
-                .menu(&menu)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "settings" => open_settings(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .build(app)?;
-
-            // Handy during development: `npm run tauri dev -- -- --open-settings`
+            // Handy during development: `npx.cmd tauri dev -- -- --open-settings`
             if std::env::args().any(|a| a == "--open-settings") {
-                open_settings(app.handle());
+                ui::open_settings(app.handle());
             }
             Ok(())
         })

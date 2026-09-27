@@ -1,24 +1,94 @@
 //! The app's shared, mutable state. One instance lives behind a Mutex in
 //! Tauri's managed state; the tray, commands and timer thread all use it.
 
+use crate::scheduler::{Config, Reminder, Scheduler};
 use crate::settings::{self, SettingsFile};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub type SharedCore = Mutex<Core>;
+
+/// How often the timer counters are written to disk (seconds).
+const PERSIST_EVERY_SECS: u64 = 30;
 
 pub struct Core {
     pub dir: PathBuf,
     pub file: SettingsFile,
+    pub sched: Scheduler,
+    last_persist: u64,
+}
+
+pub fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 impl Core {
     pub fn new(dir: PathBuf, file: SettingsFile) -> Self {
-        Self { dir, file }
+        let now = unix_now();
+        let cfg = Config::from(&file.settings);
+        let st = &file.state;
+        let sched = Scheduler::restore(&cfg, st.blink_elapsed_seconds, st.break_elapsed_seconds, st.saved_at, now);
+        Self { dir, file, sched, last_persist: now }
     }
 
-    pub fn save(&self) {
+    pub fn config(&self) -> Config {
+        Config::from(&self.file.settings)
+    }
+
+    /// One step of the timer. Returns a reminder to show, if one is due.
+    pub fn tick(&mut self, now: u64, locked: bool) -> Option<Reminder> {
+        let cfg = self.config();
+        let in_meeting = self.file.state.meeting_mode.active;
+        let reminder = self.sched.tick(&cfg, now, locked, in_meeting);
+
+        let lock_changed = self.file.state.screen_locked != locked;
+        self.file.state.screen_locked = locked;
+        if lock_changed || reminder.is_some() || now.saturating_sub(self.last_persist) >= PERSIST_EVERY_SECS {
+            self.save_at(now);
+        }
+        reminder
+    }
+
+    /// The one-line status shown at the top of the tray menu.
+    pub fn status_line(&self) -> String {
+        let cfg = self.config();
+        if self.file.state.screen_locked {
+            return "Paused while the screen is locked".into();
+        }
+        if self.sched.is_break_open() {
+            return "On a break".into();
+        }
+        match self.sched.secs_until_break(&cfg) {
+            Some(secs) => format!("Next break in {}", format_duration(secs)),
+            None => "Break reminders are off".into(),
+        }
+    }
+
+    pub fn save(&mut self) {
+        self.save_at(unix_now());
+    }
+
+    fn save_at(&mut self, now: u64) {
+        let state = &mut self.file.state;
+        state.blink_elapsed_seconds = self.sched.blink_elapsed;
+        state.break_elapsed_seconds = self.sched.break_elapsed;
+        state.saved_at = now;
+        self.last_persist = now;
         if let Err(e) = settings::save(&self.dir, &self.file) {
             eprintln!("failed to save settings: {e}");
         }
+    }
+}
+
+/// 90 -> "2 min", 3900 -> "1 h 5 min". Rounds up so "0 min" never shows.
+pub fn format_duration(secs: u64) -> String {
+    let mins = secs.div_ceil(60);
+    match (mins / 60, mins % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
     }
 }

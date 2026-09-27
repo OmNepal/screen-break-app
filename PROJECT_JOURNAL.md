@@ -153,6 +153,10 @@ The layout is described in more detail as files are added (see the [build log](#
 - **Clamp.** Force a number into an allowed range: anything below the minimum becomes the minimum, anything above the maximum becomes the maximum.
 - **Atomic write.** Saving a file in a way that can't be interrupted halfway: write a temporary copy, then swap it in with one instant rename.
 - **Debounce.** Wait until someone stops doing something (like typing) for a moment before reacting, instead of reacting to every tiny change.
+- **Pure function / pure logic.** Code whose answer depends only on what you hand it: no clock, no files, no screen. Same input, same output, which makes it easy to test.
+- **Off-by-one error.** A classic bug where something happens one step too early or too late (like counting fence posts vs. gaps).
+- **Cross-compiling.** Building a program on one kind of computer (Windows) for a different kind (Mac).
+- **Unix timestamp.** A moment in time written as "seconds since 1 January 1970". Computers use it because it's just one number with no time zones. `savedAt: 1790468467` is one.
 - **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
@@ -167,7 +171,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 0 | **Shell:** project setup, tray icon with menu, empty settings window, settings file | ✅ Done |
 | 1 | **Git + GitHub + this journal** | ✅ Done |
 | 2 | **Settings for real:** the settings window reads and saves every option from the spec | ✅ Done |
-| 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ⏳ |
+| 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ✅ Done |
 | 4 | **Blink reminders:** the small corner toast that fades out | ⏳ |
 | 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ⏳ |
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ⏳ |
@@ -297,6 +301,48 @@ While building the real settings window we refined the file's shape (the "schema
 - Starting the app with `--open-settings` opens the settings window immediately, which saves clicking the tray icon over and over during development: `npx.cmd tauri dev -- -- --open-settings`.
 - **Gotcha we hit:** in PowerShell, `npm run …` silently drops the `--` separators, so use `npx.cmd` directly for this.
 
+### D23 · The timer logic is "pure" and tested separately
+- **Decision:** All the "when is a reminder due?" logic lives in `scheduler.rs` and knows nothing about windows, the operating system, or the real clock. Something else tells it the time and whether the screen is locked, and it answers "show a blink now", "show a break now", or "nothing".
+- **Why:** Timers are hard to test by hand (who wants to wait 50 minutes to check a break fires?). Because the time is handed in, the tests can simulate hours of use, locks, sleeps, and meetings in a fraction of a second. There are 13 such tests.
+- **Analogy:** It's like a referee with a stopwatch who only follows the rules. Someone else tells them when the whistle blows.
+
+### D24 · How "screen-on time" is measured
+The spec says the break timer counts **screen-on, unlocked time**, not keyboard/mouse activity, so it still counts while you watch a video. Here's how:
+- A background **thread** wakes up **once a second** and asks the OS "is the screen locked?"
+- **Unlocked** → add 1 second to both counters (blink and break).
+- **Locked** → don't count. The time you started being away is noted.
+- **Asleep** → while the computer sleeps, our program is frozen too, so it can't ask anything. Instead, it notices on wake-up: "my last tick was 2 hours ago, not 1 second ago!" Any gap longer than **30 seconds** is treated as sleep and not counted.
+- **Short vs. long absence:** the spec says the timer "pauses when the screen locks or sleeps; resumes/resets on unlock." We decided:
+  - Away **less than 5 minutes** (e.g. grabbed a coffee) → **resume** where you left off.
+  - Away **5 minutes or more** → that *was* a break, so both timers **reset** to zero.
+  - The 5 minutes is adjustable in Settings → General.
+
+### D25 · How lock detection works on each OS
+- **Windows:** we ask Windows' "Terminal Services" system (`WTSQuerySessionInformation`) about our login session. It reports a locked/unlocked flag. It only reads, never changes anything, and works on Windows 8 and later.
+- **macOS:** we ask for the login session's info dictionary (`CGSessionCopyCurrentDictionary`), which contains `CGSSessionScreenIsLocked = true` while the lock screen is up.
+- **Limitation:** if the display turns off by itself (power settings) without locking, it still counts as screen time. Most computers lock when the display sleeps, and on those this is covered.
+
+### D26 · Rules for how reminders interact
+- **Break beats blink:** if both are due at the same moment, only the break shows (a break covers blinking too), and the blink timer restarts.
+- **While the break screen is up, the clock stands still.** Nothing else fires.
+- **During meeting mode:** blink reminders that come due are silently **skipped**. A break that comes due **waits**, and when meeting mode ends it appears **2 minutes later** (the "grace period"), so the break screen doesn't slam down the instant you hang up.
+- **Snooze:** one per break (D11). Snoozing sets the break to fire again in 5 minutes. The second time, the snooze button is gone. After you actually take the break, the next break allows a snooze again.
+- **"Take a break now"** (coming in the tray menu) shows the break screen without a snooze option, because you asked for it.
+
+### D27 · Timer progress survives restarts
+- **Decision:** The counters are written to `settings.json` (the `state` section) every 30 seconds, and immediately whenever something important happens.
+- **On startup:** if the app was closed for **less** than the "away" threshold (5 min), it continues where it left off. If longer (e.g. you shut down overnight), it starts fresh, since you obviously weren't staring at the screen.
+- **Why not save every second?** Writing a file every second is wasteful for something that runs all day. Losing up to 30 seconds of progress in a crash doesn't matter.
+
+### D28 · A status line at the top of the tray menu
+- **Decision:** The first (greyed-out, not clickable) item in the tray menu says things like **"Next break in 34 min"**, "Paused while the screen is locked", or "On a break". Hovering the icon shows the same text.
+- **Why:** It's reassuring to see the app is working, and very handy for testing.
+- The tray code moved into its own file, `tray.rs`, and window-opening code into `ui.rs`, to keep `lib.rs` short.
+
+### D29 · macOS code is checked on a real Mac later, not on this PC
+- **What happened:** We tried to check the macOS code from Windows ("cross-compiling"). It failed because some Mac libraries contain small bits of Objective-C that need Apple's own compiler.
+- **Decision:** In Phase 9, GitHub's free Mac build machines will compile and test the project on macOS.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -328,6 +374,16 @@ New files:
 - `src/lib/api.ts`: small functions that call the Rust commands
 - `src/views/SettingsView.tsx`: the settings screen
 - `src/styles.css`: all the styling
+
+### Phase 3: the timer engine
+1. Wrote `scheduler.rs`, the pure timer logic (D23, D26), with 13 tests covering normal reminders, locks, sleep, meetings, snoozing, and restarts. A couple of tests first failed by **one second** (off-by-one timing when a meeting ends and on unlocking). We fixed the order of steps inside the scheduler and made the tests precise about that extra second.
+2. Wrote `platform.rs`, which asks Windows or macOS whether the screen is locked (D25).
+3. Wrote `timer.rs`, the once-a-second background thread (D24), and upgraded `core.rs` to own the scheduler and save its progress (D27).
+4. Moved the tray into `tray.rs` and added the live status line (D28).
+5. **Verified:** ran the app and read `settings.json` twice, 30 seconds apart. The counters went from 29 to 59 seconds, and `screenLocked` was `false`. All 16 automatic tests pass (`cargo test`).
+6. Tried checking the macOS code from Windows. That doesn't work (D29), so it's deferred to Phase 9.
+
+New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `ui.rs`.
 
 ---
 
