@@ -3,6 +3,7 @@
 use crate::{core::SharedCore, ui};
 use std::sync::Mutex;
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
     App, AppHandle, Manager, Wry,
@@ -53,8 +54,17 @@ pub fn create(app: &App) -> tauri::Result<()> {
         ],
     )?;
 
-    TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().expect("bundle icon missing").clone())
+    // macOS menu bar icons are black "template" images that macOS recolors
+    // to suit a light or dark menu bar; Windows shows the colored app icon.
+    let builder = if cfg!(target_os = "macos") {
+        TrayIconBuilder::with_id("main")
+            .icon(Image::from_bytes(include_bytes!("../icons/tray-template.png"))?)
+            .icon_as_template(true)
+    } else {
+        TrayIconBuilder::with_id("main").icon(app.default_window_icon().expect("bundle icon missing").clone())
+    };
+
+    builder
         .tooltip("screen-break-app")
         .menu(&menu)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))

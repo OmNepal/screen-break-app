@@ -1,3 +1,4 @@
+mod autostart;
 mod commands;
 mod core;
 mod meeting;
@@ -14,6 +15,10 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
+        // Must be the first plugin. Launching the app again while it's
+        // already running just opens the settings window of the running copy.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| ui::open_settings(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::save_settings,
@@ -39,9 +44,14 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // A menu bar app on macOS: no Dock icon, no app menu.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
             // Create settings.json with defaults on first run.
             let dir = app.path().app_data_dir()?;
             let file = settings::load_or_init(&dir)?;
+            autostart::apply(app.handle(), file.settings.general.start_at_login);
             app.manage(Mutex::new(Core::new(dir, file)));
 
             tray::create(app)?;

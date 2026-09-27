@@ -12,11 +12,14 @@ pub fn get_settings(core: State<'_, SharedCore>) -> Settings {
 /// Saves new settings and returns them after sanitizing, so the UI can
 /// show any value that was clamped.
 #[tauri::command]
-pub fn save_settings(core: State<'_, SharedCore>, mut settings: Settings) -> Settings {
+pub fn save_settings(app: AppHandle, core: State<'_, SharedCore>, mut settings: Settings) -> Settings {
     settings.sanitize();
-    let mut core = core.lock().unwrap();
-    core.file.settings = settings.clone();
-    core.save();
+    {
+        let mut core = core.lock().unwrap();
+        core.file.settings = settings.clone();
+        core.save();
+    }
+    crate::autostart::apply(&app, settings.general.start_at_login);
     settings
 }
 

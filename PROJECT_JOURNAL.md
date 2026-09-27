@@ -161,6 +161,10 @@ The layout is described in more detail as files are added (see the [build log](#
 - **Borderless / undecorated window.** A window without the usual title bar and frame (no ✕ button). The toast and the break screen are borderless.
 - **Always on top.** A window setting that keeps it above all normal windows.
 - **Primary monitor.** The main screen, the one with the taskbar/clock on Windows or the menu bar on macOS by default.
+- **Plugin.** An optional add-on package for Tauri that provides one feature (like "start at login").
+- **Registry (Windows).** Windows' big built-in settings database. The list of programs that start at login lives there.
+- **Template image (macOS).** A black-and-transparent icon that macOS recolors to fit a light or dark menu bar.
+- **Line endings (CRLF / LF).** The invisible characters that end each line of text. Windows traditionally uses two (CR+LF), Mac and Linux one (LF).
 - **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
@@ -179,7 +183,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 4 | **Blink reminders:** the small corner toast that fades out | ✅ Done |
 | 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ✅ Done |
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ✅ Done |
-| 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ⏳ |
+| 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ✅ Done |
 | 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ⏳ |
 | 9 | **Cross-platform check + packaging:** GitHub builds on Windows and macOS, installers | ⏳ |
 
@@ -401,6 +405,24 @@ The spec says the break timer counts **screen-on, unlocked time**, not keyboard/
 - **Decision:** Commit messages are now written to a temporary file and committed with `git commit -F <file>`, which keeps them exactly as written.
 - **The garbled message is still in the history.** Fixing it would mean rewriting already-pushed history (a "force push"), which the assistant's safety settings blocked. That's reasonable: rewriting shared history is risky, and this is purely cosmetic. If you want it fixed, it's a two-minute job you can approve later.
 
+### D38 · Only one copy of the app can run
+- **Decision:** Uses Tauri's official **single-instance** plugin. If you start the app while it's already running (e.g. double-click it again), the new copy quits immediately and the running copy opens its Settings window.
+- **Why:** Two copies would mean two tray icons and double reminders.
+- **Verified:** launched twice. Still one process, and the Settings window appeared.
+
+### D39 · "Start when I log in"
+- **Decision:** Uses Tauri's official **autostart** plugin. On Windows it adds an entry to the list of programs that start at login (in the registry). On macOS it adds a "LaunchAgent" (a small file telling macOS to start the app).
+- **Default: off.** Apps that silently add themselves to startup feel pushy. You turn it on in Settings → General.
+- **Only in the installed app:** in dev mode the app skips this, because it would register the temporary development build, which disappears or changes all the time.
+
+### D40 · Behaving like a proper macOS menu bar app
+- **No Dock icon:** the app tells macOS it's an "accessory" app, so it lives only in the menu bar, like Dropbox or the battery indicator.
+- **Menu bar icon as a "template" image:** a black eye shape on a transparent background. macOS automatically recolors template images white on dark menu bars and black on light ones. Windows keeps the colored eye icon, which is the norm there.
+
+### D41 · Small consistency fixes
+- **Line endings:** Windows and macOS mark the end of a line in text files differently (CRLF vs. LF). A `.gitattributes` file tells Git to store everything with LF, so the project looks identical on both systems. (This also silences the "LF will be replaced by CRLF" warnings.)
+- **No browser right-click menu** (Back / Reload / Print) in the installed app, since it makes no sense in a settings window or break screen. Text boxes keep their copy/paste menu.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -479,6 +501,12 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
    - Saw "Next break in 50 min" tick down to 49.
    - Chose Meeting mode → For 1 hour: the status became "Meeting mode on: 1 h left", the submenu said "(on)", and `settings.json` showed `active: true` with an expiry one hour ahead.
    - Chose Turn off: `active: false`.
+
+### Phase 7: polish
+1. Added the single-instance and autostart plugins (D38, D39). New file `autostart.rs`. Saving settings now also applies the start-at-login switch.
+2. macOS: accessory mode and a template menu bar icon, `icons/tray-template.png` (D40).
+3. `.gitattributes` for line endings, and no right-click browser menu in the installed app (D41).
+4. **Verified:** second launch → still one process, and Settings opened in the running copy. Start-at-login gets tested with the installed app in Phase 9.
 
 ---
 

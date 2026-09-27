@@ -1,0 +1,7 @@
+# Store text files with LF line endings so the repo looks the same on
+# Windows and macOS.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
