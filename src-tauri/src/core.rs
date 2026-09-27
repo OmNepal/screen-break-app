@@ -2,7 +2,8 @@
 //! Tauri's managed state; the tray, commands and timer thread all use it.
 
 use crate::scheduler::{Config, Reminder, Scheduler};
-use crate::settings::{self, SettingsFile};
+use crate::tray::TrayView;
+use crate::settings::{self, MeetingMode, SettingsFile};
 use std::{
     path::PathBuf,
     sync::Mutex,
@@ -42,6 +43,11 @@ impl Core {
 
     /// One step of the timer. Returns a reminder to show, if one is due.
     pub fn tick(&mut self, now: u64, locked: bool) -> Option<Reminder> {
+        let meeting = &self.file.state.meeting_mode;
+        if meeting.active && meeting.expires_at.is_some_and(|t| now >= t) {
+            self.end_meeting();
+        }
+
         let cfg = self.config();
         let in_meeting = self.file.state.meeting_mode.active;
         let reminder = self.sched.tick(&cfg, now, locked, in_meeting);
@@ -83,6 +89,30 @@ impl Core {
         true
     }
 
+    /// Turns meeting mode on. `minutes: None` means until turned off; `app`
+    /// ties it to a running meeting app (it ends when that app quits).
+    pub fn start_meeting(&mut self, minutes: Option<u64>, app: Option<String>) {
+        self.file.state.meeting_mode = MeetingMode {
+            active: true,
+            expires_at: minutes.map(|m| unix_now() + m * 60),
+            app,
+        };
+        self.save();
+    }
+
+    pub fn end_meeting(&mut self) {
+        self.file.state.meeting_mode = MeetingMode::default();
+        self.save();
+    }
+
+    pub fn in_meeting(&self) -> bool {
+        self.file.state.meeting_mode.active
+    }
+
+    pub fn tray_view(&self) -> TrayView {
+        TrayView { status: self.status_line(), in_meeting: self.in_meeting() }
+    }
+
     /// The one-line status shown at the top of the tray menu.
     pub fn status_line(&self) -> String {
         let cfg = self.config();
@@ -91,6 +121,14 @@ impl Core {
         }
         if self.sched.is_break_open() {
             return "On a break".into();
+        }
+        let meeting = &self.file.state.meeting_mode;
+        if meeting.active {
+            return match (&meeting.app, meeting.expires_at) {
+                (Some(app), _) => format!("Meeting mode on while {} is open", crate::meeting::display_name(app)),
+                (None, Some(t)) => format!("Meeting mode on: {} left", format_duration(t.saturating_sub(unix_now()))),
+                (None, None) => "Meeting mode on until you turn it off".into(),
+            };
         }
         match self.sched.secs_until_break(&cfg) {
             Some(secs) => format!("Next break in {}", format_duration(secs)),
@@ -111,6 +149,51 @@ impl Core {
         if let Err(e) = settings::save(&self.dir, &self.file) {
             eprintln!("failed to save settings: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn core_in_temp_dir(name: &str) -> Core {
+        let dir = std::env::temp_dir().join(format!("screen-break-app-test-{name}-{}", std::process::id()));
+        let file = settings::load_or_init(&dir).unwrap();
+        Core::new(dir, file)
+    }
+
+    #[test]
+    fn timed_meeting_mode_ends_by_itself() {
+        let mut core = core_in_temp_dir("meeting-expiry");
+        core.start_meeting(Some(30), None);
+        assert!(core.in_meeting());
+        assert!(core.status_line().starts_with("Meeting mode on: 30 min left"));
+
+        let now = unix_now();
+        core.tick(now + 29 * 60, false);
+        assert!(core.in_meeting());
+        core.tick(now + 30 * 60 + 1, false);
+        assert!(!core.in_meeting());
+        let _ = std::fs::remove_dir_all(&core.dir);
+    }
+
+    #[test]
+    fn open_ended_meeting_mode_stays_on() {
+        let mut core = core_in_temp_dir("meeting-open");
+        core.start_meeting(None, None);
+        core.tick(unix_now() + 10 * 3600, false);
+        assert!(core.in_meeting());
+        assert_eq!(core.status_line(), "Meeting mode on until you turn it off");
+        core.end_meeting();
+        assert!(!core.in_meeting());
+        let _ = std::fs::remove_dir_all(&core.dir);
+    }
+
+    #[test]
+    fn durations_read_naturally() {
+        assert_eq!(format_duration(90), "2 min");
+        assert_eq!(format_duration(3600), "1 h");
+        assert_eq!(format_duration(3900), "1 h 5 min");
     }
 }
 

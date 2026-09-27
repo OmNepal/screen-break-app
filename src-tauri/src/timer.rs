@@ -17,13 +17,13 @@ pub fn start(app: AppHandle) {
 fn tick(app: &AppHandle) {
     // Ask the OS before taking the lock, so the lock is held as briefly as possible.
     let locked = platform::is_screen_locked();
-    let (reminder, status) = {
+    let (reminder, view) = {
         let mut core = app.state::<SharedCore>().inner().lock().unwrap();
         let reminder = core.tick(unix_now(), locked);
-        (reminder, core.status_line())
+        (reminder, core.tray_view())
     };
     if let Some(reminder) = reminder {
         ui::show_reminder(app, reminder);
     }
-    tray::set_status(app, &status);
+    tray::update(app, view);
 }

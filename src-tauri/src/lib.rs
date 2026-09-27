@@ -1,5 +1,6 @@
 mod commands;
 mod core;
+mod meeting;
 mod platform;
 mod scheduler;
 mod settings;
