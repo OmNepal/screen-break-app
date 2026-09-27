@@ -1,0 +1,305 @@
+# Project Journal: screen-break-app
+
+This file is the story of how this app got built: what we used, why we used it, and every decision made along the way, written in plain language. It's meant to be read top to bottom by someone who has never built a desktop app before.
+
+> **Placeholder name:** "screen-break-app" is a temporary name. When you pick the real name, see [Decision 5](#d5--placeholder-name-and-app-identifier) for exactly what needs to change.
+
+---
+
+## Contents
+
+1. [What we're building](#1-what-were-building)
+2. [How a tray app works (the mental model)](#2-how-a-tray-app-works-the-mental-model)
+3. [The tools we use and why](#3-the-tools-we-use-and-why)
+4. [How the project folder is organized](#4-how-the-project-folder-is-organized)
+5. [Glossary: technical terms in plain English](#5-glossary-technical-terms-in-plain-english)
+6. [The plan (roadmap)](#6-the-plan-roadmap)
+7. [Decision log](#7-decision-log)
+8. [Build log: what happened, step by step](#8-build-log-what-happened-step-by-step)
+9. [How to run, test, and build it yourself](#9-how-to-run-test-and-build-it-yourself)
+
+---
+
+## 1. What we're building
+
+A small app that lives in the corner of your screen (the **menu bar** on a Mac, the **system tray** on Windows, next to the clock) and does three things:
+
+1. **Blink reminders.** Every 20 minutes (by default), a small, quiet popup appears in the corner saying "blink slowly a few times." It fades away on its own after about 12 seconds. It never blocks what you're doing.
+2. **Break reminders.** After about 50 minutes of screen time, the whole screen goes dark with a box in the middle telling you to get up and move. You have to click a button to make it go away, so it can't be ignored.
+3. **Meeting mode.** When you're on a call or sharing your screen, you don't want your screen to suddenly go dark. Meeting mode switches off all reminders for a while (for example, 1 hour) or until you turn it back on.
+
+The full requirements are in the original spec file (`eye-break-reminder-app-spec.md`).
+
+---
+
+## 2. How a tray app works (the mental model)
+
+Most apps you know have a main window. This one doesn't. It's closer to a little helper that runs in the background all day.
+
+```
+ ┌──────────────────────────────── your computer ────────────────────────────────┐
+ │                                                                               │
+ │   Tray icon (next to the clock)       Windows that appear only when needed    │
+ │   ┌──────────────┐                    ┌──────────────┐  ┌─────────────────┐   │
+ │   │  👁  menu:    │ ── "Settings…" ──▶ │   Settings   │  │  Blink toast    │   │
+ │   │  - Settings… │                    │   window     │  │  (corner popup) │   │
+ │   │  - Meeting ▸ │                    └──────────────┘  └─────────────────┘   │
+ │   │  - Quit      │                                      ┌─────────────────┐   │
+ │   └──────────────┘                                      │ Break overlay   │   │
+ │                                                         │ (full screen)   │   │
+ │          ▲                                              └─────────────────┘   │
+ │          │                                                      ▲             │
+ │   ┌──────┴──────────────────────────────────────────────────────┴──────────┐  │
+ │   │  The "backend" (Rust): always running, invisible.                     │  │
+ │   │  - a clock that ticks every second and counts your screen time        │  │
+ │   │  - checks "is the screen locked?" / "did the computer sleep?"         │  │
+ │   │  - decides when to show a reminder, and opens the right window        │  │
+ │   │  - reads & writes the settings file on disk                           │  │
+ │   └───────────────────────────────────────────────────────────────────────┘  │
+ └───────────────────────────────────────────────────────────────────────────────┘
+```
+
+The app has two halves that talk to each other:
+
+- **The backend** (written in Rust) is the brain. It runs the whole time, has no visible face, and makes all the decisions: when to remind you, whether you're in a meeting, whether the screen is locked.
+- **The frontend** (written in React/TypeScript) is the face. It draws the settings window, the little blink popup, and the break screen. Each of those is a small web page shown inside a native window.
+
+When the settings window needs your saved settings, the frontend asks the backend with a **command** (like a phone call: "give me the settings" / "here are new settings, save them"). See [Glossary: command](#glossary-command).
+
+---
+
+## 3. The tools we use and why
+
+| Tool | What it is, in plain terms | Why we use it |
+|---|---|---|
+| **Tauri** (version 2) | A toolkit for building desktop apps. You write the look in web tech (HTML/CSS/JavaScript) and the brain in Rust, and Tauri packages it into a real app for Windows and macOS. | Small and light. A Tauri app is typically a few MB and uses little memory, which matters for something running 24/7. It has built-in support for tray icons on both Windows and macOS. The spec chose it. |
+| **Rust** | A programming language. It's fast like C++ but catches many mistakes before the program runs. | Tauri's backend is written in Rust. Our timer, lock detection, and file saving live here. |
+| **Cargo** | Rust's package manager and build tool. | Downloads Rust libraries ("crates") and compiles the backend. You rarely call it directly; Tauri calls it for you. |
+| **React** | A popular JavaScript library for building user interfaces out of reusable pieces called *components*. | The spec said React or Svelte. React has the biggest community, the most tutorials, and shares knowledge with **React Native**, which the spec mentions for a future iPhone app. |
+| **TypeScript** | JavaScript plus *types*: labels that say "this is a number" or "this is text". | Catches mistakes (like typing `intervalMinutes` as `intervalMinute`) while you write code instead of when the app crashes. |
+| **Vite** | A development server and bundler for the frontend. | During development it shows your changes instantly without restarting. For the final app it squeezes all the frontend files into a small bundle. Tauri recommends it. |
+| **Node.js / npm** | Node runs JavaScript outside the browser. npm is its package manager. | Needed to install React, Vite, and the Tauri command-line tool, and to run scripts like `npm run tauri dev`. |
+| **WebView2** (Windows) / **WKWebView** (macOS) | The browser engine built into the operating system. | Tauri uses it to draw our web-based windows. Because it's already on the computer, we don't ship a whole browser (that's why Tauri apps are small and Electron apps are big). |
+| **MSVC Build Tools + Windows SDK** | Microsoft's compiler toolchain and the files that describe Windows' built-in functions. | Rust on Windows needs these to produce a `.exe`. |
+| **Git** | Version control: a system that remembers every saved version ("commit") of the project. | Lets us undo mistakes, see what changed and when, and back everything up. |
+| **GitHub** | A website that hosts Git projects online. | Backup, history you can browse, and later, automatic builds for Mac and Windows. |
+
+### Why Tauri instead of Electron?
+
+Electron (used by Slack, Discord, VS Code) is the best-known alternative. Electron bundles an entire copy of the Chrome browser into every app, so even "hello world" is ~100 MB and uses a lot of memory. Tauri reuses the browser engine already in the operating system, so apps are around 5–10 MB. For an app that runs all day, every day, lighter is better.
+
+---
+
+## 4. How the project folder is organized
+
+```
+screen-break-app/
+├── PROJECT_JOURNAL.md      ← this file
+├── README.md               ← short "how to run" guide
+├── CLAUDE.md               ← instructions for the AI assistant working on this repo
+├── package.json            ← list of frontend libraries + handy scripts (npm run …)
+├── index.html              ← the single web page every window loads
+├── vite.config.ts          ← settings for Vite (the frontend dev server)
+├── tsconfig.json           ← settings for TypeScript
+├── src/                    ← FRONTEND (React + TypeScript): what you see
+│   ├── main.tsx            ← starting point: puts the React app on the page
+│   ├── App.tsx             ← picks which screen to show (settings / toast / break…)
+│   └── …                   ← one file per screen, plus shared logic
+└── src-tauri/              ← BACKEND (Rust): the brain
+    ├── Cargo.toml          ← list of Rust libraries (like package.json, for Rust)
+    ├── tauri.conf.json     ← Tauri's settings: app name, identifier, icons…
+    ├── capabilities/       ← security rules: what each window is allowed to do
+    ├── icons/              ← app and tray icons
+    └── src/
+        ├── main.rs         ← starting point of the program
+        ├── lib.rs          ← sets up the tray, windows, and background timer
+        ├── settings.rs     ← the settings file: its shape, loading, saving
+        └── …               ← more files as features are added
+```
+
+The layout is described in more detail as files are added (see the [build log](#8-build-log-what-happened-step-by-step)).
+
+---
+
+## 5. Glossary: technical terms in plain English
+
+- **Backend / frontend.** *Frontend* is the part you see and click. *Backend* is the behind-the-scenes logic. Here, the frontend is React (web tech) and the backend is Rust.
+- **Tray / menu bar / tray icon.** The row of small icons next to the clock (Windows, bottom-right) or at the top-right of the screen (macOS). Clicking our icon opens a dropdown **menu**.
+- **Window.** A rectangle on screen that the app owns. Our app creates windows only when needed: the settings window, the blink toast, the break overlay.
+- **Webview.** A browser engine embedded inside a window, with no address bar or tabs. Each of our windows is a webview showing our React page.
+- **Toast.** A small notification that slides in, stays briefly, and disappears on its own (like toast popping out of a toaster).
+- **Overlay.** A window drawn on top of everything else. Our break overlay covers the whole screen.
+<a id="glossary-command"></a>
+- **Command (Tauri command).** A Rust function the frontend is allowed to call, like a phone line between the two halves. Example: the settings page calls `get_settings`, and Rust answers with the saved settings.
+- **Event.** A one-way message ("hey, something happened"), as opposed to a command, which is a question with an answer.
+- **JSON.** A simple text format for data, like `{ "intervalMinutes": 20 }`. Our settings file is JSON, so you can open it in Notepad and read it.
+- **App-data directory.** The folder where each operating system expects apps to keep their files. On Windows it's `C:\Users\<you>\AppData\Roaming\com.screenbreak.app\`. On macOS it's `~/Library/Application Support/com.screenbreak.app/`.
+- **Schema.** The *shape* of data: which fields exist, what type each is, what the defaults are. Like the column headers of a spreadsheet.
+- **Serialize / deserialize.** Turning in-memory data into text (to save to a file) and back again. Rust's `serde` library does this for us.
+- **Crate.** A Rust library (Rust's word for "package").
+- **Package / dependency.** Code written by someone else that we download and use, like React or serde.
+- **Compile / build.** Translating human-written code into a program the computer can run. Rust must be compiled; the first time is slow (a few minutes), later builds are fast.
+- **Dev mode vs. release build.** *Dev mode* (`npm run tauri dev`) runs the app with instant reload and debugging info: fast to start, slower to run. A *release build* (`npm run tauri build`) is the optimized final app plus an installer.
+- **Installer / bundle.** The file you'd give to someone else to install the app: `.msi` or `.exe` on Windows, `.dmg` or `.app` on macOS.
+- **Thread.** A separate line of work running at the same time as the rest of the program. Our timer runs on its own thread so it can tick every second without freezing the menu.
+- **Mutex (lock).** A "one at a time" gate around shared data, so the timer thread and a button click don't both change the settings at the same moment and corrupt them.
+- **Unit test.** A tiny automatic check of one piece of logic, e.g. "after 20 minutes of screen time, a blink reminder is due." Run them with `cargo test`.
+- **Linker.** The last step of compiling. It glues all the compiled pieces into one `.exe`. On Windows this is Microsoft's `link.exe`.
+- **SDK (Software Development Kit).** A bundle of files needed to build software for a platform. The Windows SDK tells the compiler what Windows' built-in functions look like.
+- **Git: repository / commit / push.** A *repository* ("repo") is a project folder tracked by Git. A *commit* is a saved snapshot with a message describing what changed. *Pushing* uploads your commits to GitHub.
+- **CI (Continuous Integration).** Robots (here, GitHub Actions) that automatically build the app on fresh Windows and Mac machines to prove it compiles on both.
+- **Polling.** Checking something repeatedly on a timer ("is the screen locked? …is it now? …now?") instead of waiting to be told.
+- **Process.** A running program. "Zoom is running" means there's a Zoom process. Meeting auto-detection looks at the list of processes.
+- **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
+
+---
+
+## 6. The plan (roadmap)
+
+We build in small steps. Each step ends with something that works and gets committed to GitHub.
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | **Shell:** project setup, tray icon with menu, empty settings window, settings file | ✅ Done |
+| 1 | **Git + GitHub + this journal** | ✅ Done |
+| 2 | **Settings for real:** the settings window reads and saves every option from the spec | ⏳ |
+| 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ⏳ |
+| 4 | **Blink reminders:** the small corner toast that fades out | ⏳ |
+| 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ⏳ |
+| 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ⏳ |
+| 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ⏳ |
+| 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ⏳ |
+| 9 | **Cross-platform check + packaging:** GitHub builds on Windows and macOS, installers | ⏳ |
+
+**Not planned for v1** (per the spec): iPhone app, camera/microphone-based meeting detection, calendar integration, usage history.
+
+---
+
+## 7. Decision log
+
+Every meaningful choice, with **what** we decided, **why**, and what else we could have done. Newest decisions are added at the bottom.
+
+### D1 · Tauri for the app framework
+- **Decision:** Build with Tauri 2 (Rust backend + web frontend).
+- **Why:** The spec chose it. It's small (important for a 24/7 app), has native tray support on both Windows and macOS, and the web-based settings UI can later share logic with an iPhone app.
+- **Alternatives:** Electron (much heavier, see [section 3](#why-tauri-instead-of-electron)). Fully native apps (Swift for Mac + C# for Windows) would mean writing everything twice.
+
+### D2 · React (not Svelte) for the frontend
+- **Decision:** React with TypeScript.
+- **Why:** The spec allowed either. React has more learning material, and the spec's future iPhone app would use React Native, which uses the same ideas and can share plain TypeScript logic.
+- **Alternatives:** Svelte is lovely and slightly smaller, but the shared-knowledge benefit with React Native tipped it.
+
+### D3 · TypeScript instead of plain JavaScript
+- **Decision:** All frontend code is TypeScript.
+- **Why:** The settings have many fields. Types catch typos and wrong values while writing code, and keep the frontend's idea of the settings in step with the backend's.
+
+### D4 · Vite as the frontend tool
+- **Decision:** Use Vite, running on port 1420.
+- **Why:** It's what Tauri's official templates use: fast reloads, simple config. Port 1420 is Tauri's convention, and `strictPort` makes it fail loudly instead of silently picking another port that Tauri wouldn't find.
+
+### D5 · Placeholder name and app identifier
+- **Decision:** Project name `screen-break-app`, app identifier `com.screenbreak.app`.
+- **Why:** You haven't picked a name yet, so we used an obvious placeholder instead of inventing one.
+- **Important for later:** The **identifier** decides the settings folder location (`AppData\Roaming\com.screenbreak.app`). Once real users install the app, changing it makes the app "forget" their settings. **Change it before the first public release.** To rename, update:
+  - `package.json` → `"name"`
+  - `src-tauri/Cargo.toml` → `name`
+  - `src-tauri/tauri.conf.json` → `productName` and `identifier`
+  - The tray tooltip and window titles in `src-tauri/src/`
+  - The GitHub repo name (GitHub → Settings → Rename)
+
+### D6 · Project lives at `D:\screen-break-app`
+- **Decision:** New folder at the root of the D: drive, next to your other projects (you chose this).
+
+### D7 · Project files written by hand instead of the Tauri wizard
+- **What happened:** Tauri's setup wizard (`create-tauri-app`) needs an interactive terminal, which the AI assistant doesn't have, so it crashed with "not a terminal."
+- **Decision:** Create a standard Vite + React project, then add the Tauri files by hand, matching what the wizard would produce.
+- **Why it's fine:** The result is the same as the official template, and every file is small and understood.
+
+### D8 · No window at startup: it's a tray-only app
+- **Decision:** The app opens no windows when it starts. It only puts an icon in the tray. Closing the settings window does **not** quit the app; only "Quit" in the tray menu does.
+- **Why:** That's how tray apps behave. Normally, a Tauri app quits when its last window closes, so we explicitly block that (see `RunEvent::ExitRequested` in `lib.rs`).
+
+### D9 · Clicking "Settings…" twice doesn't open two windows
+- **Decision:** If the settings window is already open (or minimized), bring it to the front instead of opening another.
+- **Why:** Two settings windows editing the same file could overwrite each other.
+
+### D10 · One settings file in the app-data folder, with a version number
+- **Decision:** `settings.json` in the OS app-data directory, with three parts:
+  - `version`: which "shape" of the file this is, so future versions can upgrade old files.
+  - `settings`: your choices (intervals, presets, snooze…).
+  - `state`: what the app is tracking right now (screen locked? meeting mode until when? time since last reminders?).
+- **Why:** The spec asked for a JSON file in the app-data directory, and for the "State to Track" fields. JSON is human-readable, so you can open it in Notepad to see what the app thinks.
+- **Safety net:** If the file is ever corrupted or unreadable, the app renames it to `settings.json.bak` (so nothing is lost) and starts fresh with defaults.
+
+### D11 · Placeholder answers for the spec's open questions
+The spec left three things undecided. We picked reasonable defaults so the app works, and they're easy to change:
+
+| Open question | Placeholder we picked | Reasoning |
+|---|---|---|
+| Break interval: 45 or 60 min? | **50 min** | Middle ground; common in eye-health and focus advice (e.g. 50/10 work cycles). Adjustable in settings. |
+| Snooze on the break screen? | **One snooze of 5 minutes** | Zero snooze is frustrating when you're mid-sentence. Unlimited snooze makes the reminder pointless. One snooze is the compromise. |
+| Blink visual: corner toast or edge glow? | **Corner toast** | Works identically on Windows and Mac. An edge glow needs see-through windows, which on macOS requires a "private API" setting that Apple doesn't allow in the Mac App Store. |
+
+### D12 · Installing Rust and the Windows SDK with winget
+- **What happened:** Rust wasn't installed, and later the build failed because the **Windows SDK** was missing (its folders existed but were empty).
+- **Decision:** Install both with `winget`, Windows' built-in package installer: `Rustlang.Rustup` and `Microsoft.WindowsSDK.10.0.26100`.
+- **Why:** winget installs official Microsoft/Rust packages silently and repeatably, with no clicking through installers.
+
+### D13 · Run Rust builds from PowerShell, not Git Bash
+- **What happened:** In Git Bash, the build failed with `link: extra operand`. Git Bash ships its own unrelated Unix tool called `link` that was found before Microsoft's `link.exe` (the linker).
+- **Decision:** Run `npm run tauri dev` / `cargo` from **PowerShell** (or the VS Code terminal set to PowerShell).
+
+### D14 · A private GitHub repository
+- **Decision:** The GitHub repo `OmNepal/screen-break-app` is **private**.
+- **Why:** Safer default: nothing is public until you decide. You can make it public anytime (GitHub → Settings → Change visibility).
+
+### D15 · Every commit is authored by you
+- **Decision:** All commits use your Git identity (`Om Nepal`), with no AI co-author line, and commit messages are written the way a person would write them.
+- **Why:** You asked for it. It's your project.
+
+### D16 · A temporary eye icon
+- **Decision:** A simple generated eye picture for the app and tray icon, created with Tauri's `tauri icon` command (which makes all the sizes Windows and macOS need from one picture).
+- **Why:** Tauri refuses to build without icons. Swap it for a real design later: replace the picture and re-run `npx tauri icon your-icon.png`.
+
+<!-- New decisions go below this line -->
+
+---
+
+## 8. Build log: what happened, step by step
+
+### Session 1: the shell
+1. Read the spec. Confirmed Node.js was installed. **Rust wasn't**, so we installed it (D12).
+2. Created the project: a Vite + React + TypeScript frontend, then added Tauri by hand (D7).
+3. Wrote the backend:
+   - `lib.rs`: puts the icon in the tray with a menu of **Settings…**, **Meeting mode** (does nothing yet), and **Quit**. Opens the settings window on demand (D8, D9).
+   - `settings.rs`: defines the settings file's shape and creates it with defaults on first launch (D10, D11).
+4. Tried to compile: failed because the **Windows SDK was missing**, and Git Bash's `link` got in the way (D12, D13).
+
+### Session 2: making it real
+1. Installed the Windows SDK. The project compiled (first build takes ~2 minutes because it compiles ~350 libraries; later builds take seconds).
+2. Launched the app. It ran, and `settings.json` appeared in `AppData\Roaming\com.screenbreak.app\` with all the default values.
+3. Set up Git and created the private GitHub repo (D14, D15). Wrote this journal.
+
+<!-- New build-log entries go below this line -->
+
+---
+
+## 9. How to run, test, and build it yourself
+
+Open **PowerShell** (not Git Bash, see D13) in `D:\screen-break-app`:
+
+```powershell
+npm install              # first time only: downloads frontend libraries
+npm run tauri dev        # starts the app in dev mode (first run compiles for ~2 min)
+```
+
+Look for the eye icon next to the clock. On Windows 11 it may be hidden behind the **^** arrow; you can drag it onto the taskbar to keep it visible.
+
+Other useful commands:
+
+```powershell
+cd src-tauri; cargo test; cd ..   # run the automatic tests of the timer logic
+npm run tauri build               # build the final app + installer (in src-tauri\target\release\bundle)
+```
+
+Where your settings live: `%APPDATA%\com.screenbreak.app\settings.json` (paste that into File Explorer's address bar).
