@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the settings window",
-  "windows": ["settings"],
+  "description": "Permissions for all of the app's windows",
+  "windows": ["settings", "blink", "break-*", "meeting-prompt"],
   "permissions": ["core:default"]
 }

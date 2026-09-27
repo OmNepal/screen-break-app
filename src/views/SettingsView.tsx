@@ -49,7 +49,7 @@ export default function SettingsView() {
       <header className="settings-header">
         <h1>Settings</h1>
         <span className={`save-status ${status}`}>
-          {status === "saving" && "Savingâ€¦"}
+          {status === "saving" && "Saving…"}
           {status === "saved" && "Saved"}
           {status === "error" && "Couldn't save"}
         </span>
@@ -133,6 +133,11 @@ export default function SettingsView() {
           />{" "}
           seconds
         </Row>
+        <div className="preview-row">
+          <button className="button" onClick={api.previewBlink}>
+            Preview
+          </button>
+        </div>
       </Section>
 
       <Section

@@ -172,7 +172,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 1 | **Git + GitHub + this journal** | ✅ Done |
 | 2 | **Settings for real:** the settings window reads and saves every option from the spec | ✅ Done |
 | 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ✅ Done |
-| 4 | **Blink reminders:** the small corner toast that fades out | ⏳ |
+| 4 | **Blink reminders:** the small corner toast that fades out | ✅ Done |
 | 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ⏳ |
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ⏳ |
 | 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ⏳ |
@@ -343,6 +343,26 @@ The spec says the break timer counts **screen-on, unlocked time**, not keyboard/
 - **What happened:** We tried to check the macOS code from Windows ("cross-compiling"). It failed because some Mac libraries contain small bits of Objective-C that need Apple's own compiler.
 - **Decision:** In Phase 9, GitHub's free Mac build machines will compile and test the project on macOS.
 
+### D30 · What the blink reminder looks like and where it appears
+- **A small dark card** (340×92) with a blinking-eye icon, "Time to blink", a one-line tip, and a thin progress bar that shrinks until the card fades away.
+- **Where:** bottom-right corner on Windows (next to the clock, where Windows shows its own notifications), top-right on macOS (under the menu bar, where macOS shows *its* notifications). It uses the **work area** (the screen minus the taskbar/menu bar), so it never hides behind the taskbar.
+- **Which screen:** the main ("primary") monitor. Following your mouse between monitors could come later.
+- **Always dark:** like the volume or brightness popups on your OS. That gives it good contrast on any background and avoids a white flash while it loads.
+- **Doesn't steal focus:** it's created "unfocused", so if you're typing, your keystrokes keep going to your document. (Verified: the focused window stayed the same when the toast appeared.)
+- **Click to dismiss** early, if you like.
+- **Respects "reduce motion":** if you've turned on your OS's reduce-animations setting, the fade and eye animation are switched off.
+- **Why not use the OS's built-in notifications?** System notifications can be silenced by Focus Assist / Do Not Disturb, get grouped away into the notification center, and look different on each OS. Our own small window behaves the same everywhere.
+
+### D31 · Commands that open windows must be `async`
+- **What happened:** The first version of the Preview button opened a toast window that stayed **completely blank**.
+- **Why:** On Windows, if a window is created inside a *synchronous* (regular) command, the new window's web page can get stuck waiting on the thread that is busy running the command. This is a known Tauri/WebView2 limitation, and Tauri's documentation mentions it.
+- **Fix:** Commands that open windows are declared `async`, so they run on a background worker and the main thread stays free to set up the webview.
+- **Glossary tie-in:** *synchronous* = "wait for this to finish before doing anything else"; *asynchronous (async)* = "start this, and let other work continue meanwhile."
+
+### D32 · The settings file tolerates an invisible "BOM" marker
+- **What happened:** While testing, a PowerShell command saved `settings.json` with a hidden **BOM** (byte order mark: three invisible bytes some Windows tools put at the start of text files). The JSON reader rejects files that start with it.
+- **Decision:** The app now ignores a BOM when reading, so hand-editing the file in older Notepad versions can't "corrupt" it.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -384,6 +404,18 @@ New files:
 6. Tried checking the macOS code from Windows. That doesn't work (D29), so it's deferred to Phase 9.
 
 New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `ui.rs`.
+
+### Phase 4: blink reminders
+1. `ui.rs` got `show_blink`: creates the small unfocused toast window in the corner, then closes it after the chosen number of seconds (D30). A "generation number" makes sure an old toast's close-timer can't close a newer toast.
+2. New screen `src/views/BlinkToast.tsx` plus its styles. Added a **Preview** button in Settings → Blink reminders.
+3. **Bug 1:** the toast was blank. Cause and fix in D31.
+4. **Bug 2:** an earlier edit had garbled the "…" in "Saving…" (a text-encoding mix-up in a PowerShell command). Fixed, and all later edits use proper editing tools.
+5. **Bug 3 (found while testing):** the BOM problem (D32).
+6. **Verified:**
+   - Clicked Preview: the toast appeared bottom-right with the right text and progress bar, and closed itself after 12 seconds.
+   - Set the interval to 1 minute: the timer showed the toast by itself.
+   - The window you were typing in kept keyboard focus.
+   - Settings restored afterwards.
 
 ---
 

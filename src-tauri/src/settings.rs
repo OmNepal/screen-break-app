@@ -235,7 +235,10 @@ pub fn load_or_init(dir: &Path) -> io::Result<SettingsFile> {
     let path = dir.join(FILE_NAME);
 
     if let Ok(text) = fs::read_to_string(&path) {
-        match serde_json::from_str::<SettingsFile>(&text) {
+        // Some editors (older Notepad, PowerShell 5) put an invisible BOM
+        // marker at the start of the file, which the JSON parser rejects.
+        let text = text.trim_start_matches('\u{feff}');
+        match serde_json::from_str::<SettingsFile>(text) {
             Ok(mut file) => {
                 file.version = SCHEMA_VERSION;
                 file.settings.sanitize();

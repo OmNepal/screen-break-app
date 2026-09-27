@@ -17,6 +17,8 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::settings_file_path,
+            commands::preview_blink,
+            commands::dismiss_blink,
         ])
         .setup(|app| {
             // Create settings.json with defaults on first run.

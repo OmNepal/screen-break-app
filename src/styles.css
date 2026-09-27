@@ -292,3 +292,116 @@ textarea {
   border-color: var(--accent);
   color: #fff;
 }
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.preview-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- Blink toast (always dark, like a system HUD) ---------- */
+
+body:has(.toast) {
+  background: #18191b;
+  overflow: hidden;
+}
+
+.toast {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px;
+  background: #18191b;
+  color: #e8e9eb;
+  cursor: pointer;
+  user-select: none;
+  animation:
+    toast-in 0.35s ease-out,
+    toast-out 0.5s ease-in calc(var(--duration) - 0.5s) forwards;
+}
+
+.toast-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(91, 156, 240, 0.18);
+  color: #7fb2f5;
+}
+
+/* The eye "blinks" a couple of times as a gentle cue. */
+.toast-icon svg {
+  transform-origin: center;
+  animation: blink 3s ease-in-out 0.6s infinite;
+}
+
+.toast-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.toast-text strong {
+  font-size: 14px;
+}
+
+.toast-text span {
+  color: #a0a3a8;
+}
+
+.toast-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: #5b9cf0;
+  transform-origin: left;
+  animation: shrink var(--duration) linear forwards;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes shrink {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes blink {
+  0%,
+  8%,
+  100% {
+    transform: scaleY(1);
+  }
+  4% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .toast-icon svg {
+    animation: none;
+  }
+}
