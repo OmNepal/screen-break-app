@@ -1,0 +1,17 @@
+[package]
+name = "screen-break-app"
+version = "0.0.0"
+description = "Blink and screen-break reminders"
+edition = "2021"
+
+[lib]
+name = "screen_break_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
