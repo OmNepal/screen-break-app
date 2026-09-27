@@ -1,8 +1,11 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import SettingsView from "./views/SettingsView";
+
+// Every window loads this same page; the window's label decides what it shows.
 export default function App() {
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 24 }}>
-      <h1>Settings</h1>
-      <p>Nothing here yet.</p>
-    </main>
-  );
+  const label = getCurrentWindow().label;
+  switch (label) {
+    default:
+      return <SettingsView />;
+  }
 }

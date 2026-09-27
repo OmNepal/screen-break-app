@@ -150,6 +150,10 @@ The layout is described in more detail as files are added (see the [build log](#
 - **CI (Continuous Integration).** Robots (here, GitHub Actions) that automatically build the app on fresh Windows and Mac machines to prove it compiles on both.
 - **Polling.** Checking something repeatedly on a timer ("is the screen locked? …is it now? …now?") instead of waiting to be told.
 - **Process.** A running program. "Zoom is running" means there's a Zoom process. Meeting auto-detection looks at the list of processes.
+- **Clamp.** Force a number into an allowed range: anything below the minimum becomes the minimum, anything above the maximum becomes the maximum.
+- **Atomic write.** Saving a file in a way that can't be interrupted halfway: write a temporary copy, then swap it in with one instant rename.
+- **Debounce.** Wait until someone stops doing something (like typing) for a moment before reacting, instead of reacting to every tiny change.
+- **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
 ---
@@ -162,7 +166,7 @@ We build in small steps. Each step ends with something that works and gets commi
 |---|---|---|
 | 0 | **Shell:** project setup, tray icon with menu, empty settings window, settings file | ✅ Done |
 | 1 | **Git + GitHub + this journal** | ✅ Done |
-| 2 | **Settings for real:** the settings window reads and saves every option from the spec | ⏳ |
+| 2 | **Settings for real:** the settings window reads and saves every option from the spec | ✅ Done |
 | 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ⏳ |
 | 4 | **Blink reminders:** the small corner toast that fades out | ⏳ |
 | 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ⏳ |
@@ -263,6 +267,36 @@ The spec left three things undecided. We picked reasonable defaults so the app w
 
 <!-- New decisions go below this line -->
 
+### D17 · Settings file, version 2: what changed and why
+While building the real settings window we refined the file's shape (the "schema"):
+- **Added on/off switches** for blink and break reminders, so you can use one without the other.
+- **Added a `meeting` section** (what to do when a meeting app opens, and which apps count) and a **`general` section** (start at login, how long "away" counts as a break).
+- **Removed `blink.style`** (toast vs. edge glow). We chose the toast (D11), and a setting that does nothing would only confuse.
+- **Changed the tracked state** from "time of the last reminder" to **"seconds of screen time since the last reminder"** (`blinkElapsedSeconds`, `breakElapsedSeconds`). The spec says breaks count *screen-on* time, not clock time. If you lock your PC for 3 minutes, the clock moved 3 minutes but your screen time didn't, and a counter handles that correctly where a timestamp can't.
+- **Why a version number helps:** the file says `"version": 2`. A future version of the app can see an old file and know how to upgrade it.
+
+### D18 · The settings file is forgiving and crash-safe
+- **Missing fields get defaults.** If the file is from an older version or you delete a line by hand, the app fills the gap with the default instead of refusing to start. (Tested automatically: an old version-1 file loads fine.)
+- **Values are "clamped"** into safe ranges. A 0-minute interval would mean a reminder every second, so anything outside the allowed range is pulled to the nearest allowed value (e.g. breaks: 5–480 minutes).
+- **Saving is "atomic".** The app writes to `settings.json.tmp` first and then swaps it into place in one step. If the computer crashes mid-save, you get either the old file or the new one, never a half-written mess.
+
+### D19 · Settings save automatically (no Save button)
+- **Decision:** Every change saves on its own, about 0.3 seconds after you stop changing things. A small "Saved" label confirms it.
+- **Why:** This is how macOS and modern Windows settings work, and there's no way to forget to press Save.
+- **Detail:** Number boxes save when you click away or press Enter, not on every keystroke. Otherwise, typing "15" would briefly save "1", which gets clamped to the minimum and fights your typing.
+
+### D20 · One web page for every window
+- **Decision:** The settings window, blink popup, break screen, and meeting prompt all load the same `index.html`. Each window has a **label** (its name, like `settings` or `blink`), and `App.tsx` shows the right screen for that label.
+- **Why:** One build setup, shared styles, and shared code. The alternative (a separate HTML page per window) means more configuration for no real benefit at this size.
+
+### D21 · How presets and "session mode" work
+- **Presets** are shortcuts: clicking *Recommended* sets the interval to 20 minutes, *Frequent* to 10, *Light touch* to 30. *Custom* lets you type any number.
+- **Session mode** ("30-minute session, 3 reminders → one every 10 minutes") is treated as another way of choosing the interval. The reminders repeat in the same rhythm after the session, rather than stopping. The spec's example only describes the spacing, and a reminder app that silently stops after 30 minutes would be surprising.
+
+### D22 · A developer shortcut: `--open-settings`
+- Starting the app with `--open-settings` opens the settings window immediately, which saves clicking the tray icon over and over during development: `npx.cmd tauri dev -- -- --open-settings`.
+- **Gotcha we hit:** in PowerShell, `npm run …` silently drops the `--` separators, so use `npx.cmd` directly for this.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -281,6 +315,19 @@ The spec left three things undecided. We picked reasonable defaults so the app w
 3. Set up Git and created the private GitHub repo (D14, D15). Wrote this journal.
 
 <!-- New build-log entries go below this line -->
+
+### Phase 2: a real settings window
+1. Expanded the settings schema (D17) and made loading forgiving and saving crash-safe (D18). Added three automatic tests for this: old files still load, session mode math is right, bad values get clamped.
+2. Added three **commands** the settings page can call: `get_settings`, `save_settings`, and `settings_file_path` (in `src-tauri/src/commands.rs`). Added `core.rs`, which holds the app's shared data behind a **mutex** (see glossary) so different parts of the app can safely use it.
+3. Built the settings page (`src/views/SettingsView.tsx`) with four cards: Blink reminders, Break reminders, Meeting mode, General. It follows the system's light/dark mode.
+4. **Bug found while testing:** a style rule meant to hide the preset radio buttons also hid the "Custom minutes" box. Fixed by making the rule target only radio buttons.
+5. **Verified:** opened the window, clicked "Frequent", and confirmed `settings.json` changed to `"preset": "frequent", "intervalMinutes": 10`.
+
+New files:
+- `src/lib/settings.ts`: the settings "shape" in TypeScript, plus preset helpers (no Tauri code, so a future iPhone app could reuse it)
+- `src/lib/api.ts`: small functions that call the Rust commands
+- `src/views/SettingsView.tsx`: the settings screen
+- `src/styles.css`: all the styling
 
 ---
 

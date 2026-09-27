@@ -1,5 +1,9 @@
+mod commands;
+mod core;
 mod settings;
 
+use crate::core::Core;
+use std::sync::Mutex;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
@@ -18,7 +22,8 @@ fn open_settings(app: &AppHandle) {
     }
     let result = WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App("index.html".into()))
         .title("Settings")
-        .inner_size(520.0, 640.0)
+        .inner_size(560.0, 720.0)
+        .min_inner_size(440.0, 400.0)
         .build();
     if let Err(e) = result {
         eprintln!("failed to open settings window: {e}");
@@ -27,10 +32,16 @@ fn open_settings(app: &AppHandle) {
 
 pub fn run() {
     let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            commands::get_settings,
+            commands::save_settings,
+            commands::settings_file_path,
+        ])
         .setup(|app| {
             // Create settings.json with defaults on first run.
             let dir = app.path().app_data_dir()?;
-            settings::load_or_init(&dir)?;
+            let file = settings::load_or_init(&dir)?;
+            app.manage(Mutex::new(Core::new(dir, file)));
 
             let settings_item = MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?;
             // Placeholder: toggling does nothing yet.
@@ -51,6 +62,11 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+
+            // Handy during development: `npm run tauri dev -- -- --open-settings`
+            if std::env::args().any(|a| a == "--open-settings") {
+                open_settings(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
