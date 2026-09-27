@@ -26,6 +26,10 @@ npm run tauri dev
 
 On Windows, use PowerShell rather than Git Bash (Git Bash's `link` command shadows the MSVC linker).
 
+## CI
+
+The **Build** workflow (Actions tab → Build → Run workflow, or push a `v*` tag) tests and builds installers on Windows and macOS. Download them from the run's Artifacts. Builds are unsigned, so expect a SmartScreen / Gatekeeper warning on first launch.
+
 ## Test and build
 
 ```sh

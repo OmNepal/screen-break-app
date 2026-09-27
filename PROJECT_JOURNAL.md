@@ -94,30 +94,47 @@ Electron (used by Slack, Discord, VS Code) is the best-known alternative. Electr
 
 ```
 screen-break-app/
-├── PROJECT_JOURNAL.md      ← this file
-├── README.md               ← short "how to run" guide
-├── CLAUDE.md               ← instructions for the AI assistant working on this repo
-├── package.json            ← list of frontend libraries + handy scripts (npm run …)
-├── index.html              ← the single web page every window loads
-├── vite.config.ts          ← settings for Vite (the frontend dev server)
-├── tsconfig.json           ← settings for TypeScript
-├── src/                    ← FRONTEND (React + TypeScript): what you see
-│   ├── main.tsx            ← starting point: puts the React app on the page
-│   ├── App.tsx             ← picks which screen to show (settings / toast / break…)
-│   └── …                   ← one file per screen, plus shared logic
-└── src-tauri/              ← BACKEND (Rust): the brain
-    ├── Cargo.toml          ← list of Rust libraries (like package.json, for Rust)
-    ├── tauri.conf.json     ← Tauri's settings: app name, identifier, icons…
-    ├── capabilities/       ← security rules: what each window is allowed to do
-    ├── icons/              ← app and tray icons
+├── PROJECT_JOURNAL.md        ← this file
+├── README.md                 ← short "how to run" guide
+├── CLAUDE.md                 ← instructions for the AI assistant working on this repo
+├── .github/workflows/build.yml ← the Windows + Mac build robot (D45)
+├── package.json              ← list of frontend libraries + handy scripts (npm run …)
+├── index.html                ← the single web page every window loads
+├── vite.config.ts            ← settings for Vite (the frontend dev server)
+├── tsconfig.json             ← settings for TypeScript
+├── src/                      ← FRONTEND (React + TypeScript): what you see
+│   ├── main.tsx              ← starting point: puts the React app on the page
+│   ├── App.tsx               ← picks which screen to show, based on the window's label
+│   ├── styles.css            ← all the styling
+│   ├── lib/
+│   │   ├── settings.ts       ← the settings "shape" + preset helpers (no Tauri code)
+│   │   └── api.ts            ← small functions that call the Rust commands
+│   └── views/                ← one file per screen
+│       ├── SettingsView.tsx  ← the settings window
+│       ├── BlinkToast.tsx    ← the small corner blink reminder
+│       ├── BreakOverlay.tsx  ← the full-screen break reminder
+│       └── MeetingPrompt.tsx ← "Zoom is running. Pause reminders?"
+└── src-tauri/                ← BACKEND (Rust): the brain
+    ├── Cargo.toml            ← list of Rust libraries (like package.json, for Rust)
+    ├── tauri.conf.json       ← Tauri's settings: app name, identifier, version, icons…
+    ├── capabilities/         ← security rules: what each window is allowed to do
+    ├── icons/                ← app icons + the macOS menu bar icon
     └── src/
-        ├── main.rs         ← starting point of the program
-        ├── lib.rs          ← sets up the tray, windows, and background timer
-        ├── settings.rs     ← the settings file: its shape, loading, saving
-        └── …               ← more files as features are added
+        ├── main.rs           ← starting point of the program (just calls lib.rs)
+        ├── lib.rs            ← wires everything together at startup
+        ├── settings.rs       ← the settings file: its shape, defaults, loading, saving
+        ├── scheduler.rs      ← THE BRAIN: when is a reminder due? (pure logic + tests)
+        ├── core.rs           ← the app's shared data: settings + scheduler + meeting mode
+        ├── timer.rs          ← the background thread: ticks every second, scans apps
+        ├── platform.rs       ← asks Windows/macOS "is the screen locked?"
+        ├── meeting.rs        ← spots meeting apps starting and quitting
+        ├── tray.rs           ← the tray icon and its menu
+        ├── ui.rs             ← opens and closes windows (settings, toast, break, prompt)
+        ├── commands.rs       ← functions the web pages are allowed to call
+        └── autostart.rs      ← "start when I log in"
 ```
 
-The layout is described in more detail as files are added (see the [build log](#8-build-log-what-happened-step-by-step)).
+**How a blink reminder travels through these files:** `timer.rs` ticks → asks `platform.rs` if the screen is locked → tells `core.rs`, which asks `scheduler.rs` "anything due?" → "Blink!" → `ui.rs` opens the `blink` window → that window loads `index.html` → `App.tsx` sees the label `blink` → shows `BlinkToast.tsx` → which calls `get_settings` (in `commands.rs`) to learn how long to stay → `ui.rs` closes it when time's up.
 
 ---
 
@@ -165,6 +182,10 @@ The layout is described in more detail as files are added (see the [build log](#
 - **Registry (Windows).** Windows' big built-in settings database. The list of programs that start at login lives there.
 - **Template image (macOS).** A black-and-transparent icon that macOS recolors to fit a light or dark menu bar.
 - **Line endings (CRLF / LF).** The invisible characters that end each line of text. Windows traditionally uses two (CR+LF), Mac and Linux one (LF).
+- **Release build.** The optimized, final version of the app (as opposed to the development version with extra debugging help).
+- **Artifact (GitHub Actions).** A file produced by an automated build (like an installer) that GitHub keeps for you to download.
+- **Code signing.** Attaching a verified digital signature to an app so the OS knows who made it. Without it, Windows and macOS show a warning the first time.
+- **Bundle identifier.** An app's unique internal ID in reverse-domain style (`com.company.product`). The OS uses it to keep the app's settings folder separate from other apps'.
 - **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
@@ -185,7 +206,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ✅ Done |
 | 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ✅ Done |
 | 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ✅ Done |
-| 9 | **Cross-platform check + packaging:** GitHub builds on Windows and macOS, installers | ⏳ |
+| 9 | **Cross-platform check + packaging:** GitHub builds on Windows and macOS, installers | ✅ Done |
 
 **Not planned for v1** (per the spec): iPhone app, camera/microphone-based meeting detection, calendar integration, usage history.
 
@@ -439,6 +460,23 @@ The spec says the break timer counts **screen-on, unlocked time**, not keyboard/
 - The once-a-second timer and the every-5-seconds app scan share one background thread. The app scan is skipped entirely when detection is "Do nothing" (unless meeting mode is currently tied to an app, since then we still need to notice it quitting).
 - The program list is gathered *before* taking the shared-data lock, so the settings window never waits on it.
 
+### D44 · The app identifier changed to `com.screenbreak.desktop`, and the version to 0.1.0
+- **What happened:** The first release build warned that an identifier ending in `.app` "conflicts with the application bundle extension on macOS". On a Mac, apps are folders whose names end in `.app`, and the identifier ending the same way can confuse macOS tools.
+- **Decision:** Changed to `com.screenbreak.desktop` now, while nobody has the app installed. Changing it later would make every existing user lose their settings (see D5). Your settings file was moved to the new folder, and the two old, now-unused folders were removed. Those held only our own test data: the old settings file (moved) and the webview's cache.
+- **Version 0.1.0:** the first version with every v1 feature working. By the common convention, 0.x means "not officially released yet".
+
+### D45 · Building for Mac from a Windows PC: GitHub Actions
+- **The problem:** macOS apps can only be built on a Mac (D29).
+- **Decision:** A GitHub Actions workflow (`.github/workflows/build.yml`) rents a fresh Windows machine and a fresh Mac from GitHub. On each it installs everything, type-checks the frontend, runs all Rust tests, builds the installers, and keeps them as downloadable files ("artifacts").
+- **When it runs:** only when you start it (GitHub → Actions → Build → *Run workflow*) or when you push a version tag like `v0.1.0`. It doesn't run on every push, because private repos get limited free build minutes and Mac minutes count 10× (about 200 Mac minutes per month on the free plan).
+- **The Mac build is "unsigned".** Apple wants apps signed with a paid developer certificate ($99/year). An unsigned app works, but the first launch needs right-click → Open (or System Settings → Privacy & Security → Open Anyway). The same goes for Windows: an unsigned installer shows a "Windows protected your PC" SmartScreen warning (More info → Run anyway). Signing is a later step for a public release.
+
+### D46 · What the app costs in memory and disk
+Measured on the release build:
+- **Installer size:** 2.1 MB (setup .exe) / 3.2 MB (.msi). An Electron app would typically be 80–150 MB.
+- **Memory when idle (no windows open):** about **33 MB**. When no window is open, the webview's helper processes shut down entirely.
+- **While a window is open** (settings, toast, break screen), WebView2 starts helper processes, which is normal for any web-based UI. They go away again when the window closes.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -536,6 +574,19 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
    - Removed Notepad from the list afterwards.
 6. **Bug found in that test:** the card's camera icon was squashed because it inherited the blink toast's "blinking eye" animation. The animation now applies only to the blink toast.
 
+### Phase 9: release build, installers, and the Mac check
+1. **First release build** (`npm run tauri build`) worked. It produced a 2.1 MB setup .exe and a 3.2 MB .msi, plus the identifier warning (D44), which we then fixed.
+2. **Tested the release app on its own** (no development server running):
+   - Launching it twice gives one process, and Settings opens.
+   - Settings page renders, with your settings carried over from the old folder.
+   - Memory: ~33 MB when idle (D46).
+   - **Start when I log in:** switching it on added `screen-break-app` to Windows' startup list (registry `HKCU\…\Run`), and switching it off removed it again. Left off.
+3. Added the GitHub Actions build for Windows + macOS (D45) and started it.
+4. **Result: both passed.** On a real Mac and a real Windows machine:
+   - The frontend type-checked, and **all 24 tests passed on both**. That includes the macOS screen-lock code, which had never been compiled before (D29), and the test that scans the real list of running programs.
+   - The installers built: a `.dmg` for Mac (~3.3 MB) and the `.msi` + setup `.exe` for Windows. You can download them from the run's **Artifacts** section on GitHub (they're kept for 90 days).
+   - Run: https://github.com/OmNepal/screen-break-app/actions/runs/36284778525
+
 ---
 
 ## 9. How to run, test, and build it yourself
@@ -557,3 +608,31 @@ npm run tauri build               # build the final app + installer (in src-taur
 ```
 
 Where your settings live: `%APPDATA%\com.screenbreak.desktop\settings.json` (paste that into File Explorer's address bar).
+
+### Installing it like a normal app
+
+After `npm run tauri build`, double-click `src-tauri\target\release\bundle\nsis\screen-break-app_0.1.0_x64-setup.exe`. Windows will warn "Windows protected your PC" because the app isn't signed (D45): click **More info → Run anyway**. For the Mac version, download the `.dmg` from the GitHub Actions run (Actions tab → latest *Build* run → *Artifacts*).
+
+### Try every feature in 5 minutes
+
+You don't have to wait 20–50 minutes to see things work:
+
+| To see… | Do this |
+|---|---|
+| The tray menu | Click the eye icon (Windows 11: it may be under **^**). The top line shows "Next break in …". |
+| A blink reminder | Settings → Blink reminders → **Preview**. It should appear bottom-right, not steal your typing, and fade after 12 s. |
+| A break screen | Tray → **Take a break now** (no snooze on manual breaks). The buttons unlock after 3 s. **Alt+F4** also ends it. |
+| Snoozing | Settings → Breaks → set "Remind me after" to **5** minutes, wait 5 min, and click **Snooze 5 min**. The next one has no snooze button. Set it back to 50 afterwards. |
+| Lock handling | Press **Win+L**, wait a moment, unlock. The tray status is unchanged (a short lock only pauses). Lock for 5+ minutes and it resets to "Next break in 50 min". |
+| Meeting mode | Tray → Meeting mode → **For 30 minutes**. The status line shows the time left, and no reminders appear. Then **Turn off**. |
+| Meeting detection | Open Zoom or Teams *after* the app is running. A corner card asks whether to pause reminders. |
+| Only one copy | Start the app again while it's running. Settings opens instead of a second tray icon. |
+
+### What's next (not done yet)
+
+- **Pick the real name.** Then follow D5's checklist, and change the identifier *before* the first public release.
+- **A real icon.** The eye is a placeholder. Replace it and run `npx tauri icon your-icon.png`.
+- **Test on an actual Mac.** CI proves it builds and the tests pass on macOS, but nobody has clicked through it on a Mac yet (menu bar icon, top-right toast, break screen, lock detection).
+- **Code signing** for Windows and macOS before sharing publicly (removes the security warnings).
+- **Ideas from the spec for later:** camera/microphone-based meeting detection (v2), iPhone companion app, calendar integration, usage history.
+- **Small ideas that came up while building:** show the blink toast on the monitor where your mouse is; a semi-transparent "dim" on Windows; a pause-all switch in the tray.
