@@ -649,7 +649,12 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
 ### Phase 11: making it installable by anyone
 1. You asked whether non-technical people would need the terminal. They don't (D49).
 2. Added the Release workflow (draft GitHub Release with installers, universal Mac build) and the end-user `INSTALL.md`. Bumped to version 0.2.0.
-3. Tagged `v0.2.0` to produce the first draft release (see the result below).
+3. Tagged `v0.2.0` to produce the first draft release. **Result: success on both platforms** (tests passed on both). The draft release contains:
+   - `screen-break-app_0.2.0_x64-setup.exe` (2.1 MB): the one to give Windows users
+   - `screen-break-app_0.2.0_x64_en-US.msi` (3.2 MB): the same, for IT departments that prefer .msi
+   - `screen-break-app_0.2.0_universal.dmg` (6.6 MB): the one to give Mac users. It's bigger because it holds both the Apple Silicon and Intel versions.
+   - `screen-break-app_universal.app.tar.gz`: a compressed copy of the Mac app that the future auto-updater would use. Ordinary users can ignore it.
+   - To see it: GitHub → your repo → **Releases** (right-hand side) → *screen-break-app v0.2.0 (Draft)*.
 4. Wrote down the two decisions that are yours: where to publish, and whether to pay for signing (D50).
 
 ---
