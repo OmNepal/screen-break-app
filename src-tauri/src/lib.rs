@@ -9,7 +9,7 @@ mod ui;
 
 use crate::core::Core;
 use std::sync::Mutex;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
@@ -19,7 +19,24 @@ pub fn run() {
             commands::settings_file_path,
             commands::preview_blink,
             commands::dismiss_blink,
+            commands::take_break_now,
+            commands::get_break_info,
+            commands::finish_break,
+            commands::snooze_break,
         ])
+        .on_window_event(|window, event| {
+            // Closing one break screen (e.g. Alt+F4) counts as acknowledging the
+            // break and closes all of them. This is also the escape hatch if the
+            // page ever fails to load and its buttons never appear.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label().starts_with(ui::BREAK_WINDOW_PREFIX) {
+                    api.prevent_close();
+                    let app = window.app_handle();
+                    app.state::<core::SharedCore>().lock().unwrap().finish_break();
+                    ui::close_break(app);
+                }
+            }
+        })
         .setup(|app| {
             // Create settings.json with defaults on first run.
             let dir = app.path().app_data_dir()?;

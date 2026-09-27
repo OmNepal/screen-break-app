@@ -399,9 +399,104 @@ body:has(.toast) {
   }
 }
 
+/* ---------- Break screen (always dark) ---------- */
+
+body:has(.break-screen) {
+  background: #0d1117;
+  overflow: hidden;
+}
+
+.break-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at center, #1a2230 0%, #0d1117 70%);
+  color: #e8e9eb;
+  animation: fade-in 0.6s ease-out;
+}
+
+.break-card {
+  width: min(460px, 100%);
+  padding: 36px 32px 24px;
+  border-radius: 16px;
+  background: #1b1f27;
+  border: 1px solid #2c323d;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.break-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: rgba(91, 156, 240, 0.16);
+  color: #7fb2f5;
+}
+
+.break-card h1 {
+  font-size: 26px;
+  margin-bottom: 8px;
+}
+
+.break-lead {
+  color: #c4c7cc;
+}
+
+.break-tip {
+  margin-top: 6px;
+  color: #a0a3a8;
+}
+
+.break-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.button.big {
+  padding: 11px 18px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+
+.break-screen .button.primary {
+  background: #3b82f6;
+  border-color: #3b82f6;
+}
+
+.button.ghost {
+  background: transparent;
+  border-color: #3a404c;
+  color: #c4c7cc;
+}
+
+.button.ghost:hover:not(:disabled) {
+  border-color: #7fb2f5;
+}
+
+.break-clock {
+  margin-top: 18px;
+  font-size: 12px;
+  color: #6f747c;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast,
-  .toast-icon svg {
+  .toast-icon svg,
+  .break-screen {
     animation: none;
   }
 }

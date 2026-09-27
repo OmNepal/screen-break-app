@@ -1,6 +1,7 @@
 //! Functions the frontend can call with `invoke("name", args)`.
 
 use crate::{core::SharedCore, settings::Settings, ui};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
@@ -39,4 +40,48 @@ pub async fn preview_blink(app: AppHandle) {
 #[tauri::command]
 pub fn dismiss_blink(app: AppHandle) {
     ui::close_blink(&app);
+}
+
+/// "Take a break now" button in settings (the tray has the same item).
+#[tauri::command]
+pub async fn take_break_now(app: AppHandle) {
+    let reminder = app.state::<SharedCore>().lock().unwrap().start_break_now();
+    if reminder.is_some() {
+        ui::show_break(&app);
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BreakInfo {
+    can_snooze: bool,
+    snooze_minutes: u32,
+    /// Minutes of screen time that led to this break.
+    screen_minutes: u64,
+}
+
+#[tauri::command]
+pub fn get_break_info(core: State<'_, SharedCore>) -> BreakInfo {
+    let core = core.lock().unwrap();
+    BreakInfo {
+        can_snooze: core.break_can_snooze,
+        snooze_minutes: core.file.settings.break_.snooze_minutes,
+        screen_minutes: core.sched.break_elapsed / 60,
+    }
+}
+
+// These close the very window that calls them, so they're async too.
+
+#[tauri::command]
+pub async fn finish_break(app: AppHandle) {
+    app.state::<SharedCore>().lock().unwrap().finish_break();
+    ui::close_break(&app);
+}
+
+#[tauri::command]
+pub async fn snooze_break(app: AppHandle) {
+    let snoozed = app.state::<SharedCore>().lock().unwrap().snooze_break();
+    if snoozed {
+        ui::close_break(&app);
+    }
 }

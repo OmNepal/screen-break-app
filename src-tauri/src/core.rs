@@ -18,6 +18,8 @@ pub struct Core {
     pub dir: PathBuf,
     pub file: SettingsFile,
     pub sched: Scheduler,
+    /// Whether the break screen currently showing offers a snooze button.
+    pub break_can_snooze: bool,
     last_persist: u64,
 }
 
@@ -31,7 +33,7 @@ impl Core {
         let cfg = Config::from(&file.settings);
         let st = &file.state;
         let sched = Scheduler::restore(&cfg, st.blink_elapsed_seconds, st.break_elapsed_seconds, st.saved_at, now);
-        Self { dir, file, sched, last_persist: now }
+        Self { dir, file, sched, break_can_snooze: false, last_persist: now }
     }
 
     pub fn config(&self) -> Config {
@@ -44,12 +46,41 @@ impl Core {
         let in_meeting = self.file.state.meeting_mode.active;
         let reminder = self.sched.tick(&cfg, now, locked, in_meeting);
 
+        if let Some(Reminder::Break { can_snooze }) = reminder {
+            self.break_can_snooze = can_snooze;
+        }
+
         let lock_changed = self.file.state.screen_locked != locked;
         self.file.state.screen_locked = locked;
         if lock_changed || reminder.is_some() || now.saturating_sub(self.last_persist) >= PERSIST_EVERY_SECS {
             self.save_at(now);
         }
         reminder
+    }
+
+    /// "Take a break now". Returns the reminder to show, or None if a break is already showing.
+    pub fn start_break_now(&mut self) -> Option<Reminder> {
+        let reminder = self.sched.start_break_now();
+        if reminder.is_some() {
+            self.break_can_snooze = false;
+        }
+        reminder
+    }
+
+    pub fn finish_break(&mut self) {
+        self.sched.finish_break();
+        self.save();
+    }
+
+    /// Returns false (and changes nothing) if this break doesn't allow snoozing.
+    pub fn snooze_break(&mut self) -> bool {
+        if !self.break_can_snooze || !self.sched.is_break_open() {
+            return false;
+        }
+        let cfg = self.config();
+        self.sched.snooze_break(&cfg);
+        self.save();
+        true
     }
 
     /// The one-line status shown at the top of the tray menu.

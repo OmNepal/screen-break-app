@@ -169,6 +169,11 @@ export default function SettingsView() {
             minutes
           </Row>
         )}
+        <div className="preview-row">
+          <button className="button" onClick={api.takeBreakNow}>
+            Take a break now
+          </button>
+        </div>
       </Section>
 
       <Section

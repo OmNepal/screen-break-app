@@ -8,3 +8,14 @@ export const settingsFilePath = () => invoke<string>("settings_file_path");
 
 export const previewBlink = () => invoke<void>("preview_blink");
 export const dismissBlink = () => invoke<void>("dismiss_blink");
+
+export interface BreakInfo {
+  canSnooze: boolean;
+  snoozeMinutes: number;
+  screenMinutes: number;
+}
+
+export const takeBreakNow = () => invoke<void>("take_break_now");
+export const getBreakInfo = () => invoke<BreakInfo>("get_break_info");
+export const finishBreak = () => invoke<void>("finish_break");
+export const snoozeBreak = () => invoke<void>("snooze_break");

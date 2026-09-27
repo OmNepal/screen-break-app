@@ -10,6 +10,8 @@ use tauri::{window::Color, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder}
 
 pub const SETTINGS_WINDOW: &str = "settings";
 pub const BLINK_WINDOW: &str = "blink";
+/// One break window per monitor: "break-0", "break-1", …
+pub const BREAK_WINDOW_PREFIX: &str = "break-";
 
 const TOAST_WIDTH: f64 = 340.0;
 const TOAST_HEIGHT: f64 = 92.0;
@@ -41,13 +43,76 @@ pub fn open_settings(app: &AppHandle) {
     }
 }
 
+/// Must be called without holding the core lock.
 pub fn show_reminder(app: &AppHandle, reminder: Reminder) {
     match reminder {
         Reminder::Blink => {
             let secs = app.state::<SharedCore>().lock().unwrap().file.settings.blink.reminder_duration_seconds;
             show_blink(app, secs as u64);
         }
-        Reminder::Break { .. } => println!("break due (overlay not built yet)"),
+        Reminder::Break { .. } => show_break(app),
+    }
+}
+
+/// Covers every monitor with a break screen. The windows can't be closed
+/// with Alt+F4 (see `lib.rs`), only with the buttons on the page.
+pub fn show_break(app: &AppHandle) {
+    close_blink(app);
+    close_break(app);
+
+    let monitors = app.available_monitors().unwrap_or_default();
+    let primary_pos = app.primary_monitor().ok().flatten().map(|m| *m.position());
+
+    for (i, monitor) in monitors.iter().enumerate() {
+        let is_primary = primary_pos.map_or(i == 0, |p| p == *monitor.position());
+        let scale = monitor.scale_factor();
+        let pos = monitor.position().to_logical::<f64>(scale);
+        let size = monitor.size().to_logical::<f64>(scale);
+
+        let result = WebviewWindowBuilder::new(app, format!("{BREAK_WINDOW_PREFIX}{i}"), page())
+            .title("Time for a break")
+            .position(pos.x, pos.y)
+            .inner_size(size.width, size.height)
+            .decorations(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible_on_all_workspaces(true)
+            // On Windows a shadow adds an invisible resize border, which
+            // left a thin strip of the desktop uncovered.
+            .shadow(false)
+            .focused(is_primary)
+            .background_color(Color(13, 17, 23, 255))
+            .build();
+        match result {
+            Ok(win) => {
+                // Snap to the monitor's exact pixels, in case scaling rounded anything.
+                let _ = win.set_position(*monitor.position());
+                let _ = win.set_size(*monitor.size());
+                if is_primary {
+                    let _ = win.set_focus();
+                }
+            }
+            Err(e) => eprintln!("failed to show break screen on monitor {i}: {e}"),
+        }
+    }
+
+    // No monitor info at all (very unusual): still show something rather than nothing.
+    if monitors.is_empty() {
+        let _ = WebviewWindowBuilder::new(app, format!("{BREAK_WINDOW_PREFIX}0"), page())
+            .title("Time for a break")
+            .maximized(true)
+            .decorations(false)
+            .always_on_top(true)
+            .build();
+    }
+}
+
+pub fn close_break(app: &AppHandle) {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with(BREAK_WINDOW_PREFIX) {
+            let _ = win.destroy();
+        }
     }
 }
 

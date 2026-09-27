@@ -1,6 +1,6 @@
 //! The tray (Windows) / menu bar (macOS) icon and its menu.
 
-use crate::ui;
+use crate::{core::SharedCore, ui};
 use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -21,6 +21,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         &[
             &status,
             &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "break_now", "Take a break now", true, None::<&str>)?,
             &MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
@@ -32,6 +33,12 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .tooltip("screen-break-app")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
+            "break_now" => {
+                let reminder = app.state::<SharedCore>().lock().unwrap().start_break_now();
+                if reminder.is_some() {
+                    ui::show_break(app);
+                }
+            }
             "settings" => ui::open_settings(app),
             "quit" => app.exit(0),
             _ => {}

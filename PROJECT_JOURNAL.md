@@ -157,6 +157,10 @@ The layout is described in more detail as files are added (see the [build log](#
 - **Off-by-one error.** A classic bug where something happens one step too early or too late (like counting fence posts vs. gaps).
 - **Cross-compiling.** Building a program on one kind of computer (Windows) for a different kind (Mac).
 - **Unix timestamp.** A moment in time written as "seconds since 1 January 1970". Computers use it because it's just one number with no time zones. `savedAt: 1790468467` is one.
+- **Synchronous vs. asynchronous (async).** Synchronous: "do this and wait until it's finished." Asynchronous: "start this, and carry on with other things meanwhile."
+- **Borderless / undecorated window.** A window without the usual title bar and frame (no ✕ button). The toast and the break screen are borderless.
+- **Always on top.** A window setting that keeps it above all normal windows.
+- **Primary monitor.** The main screen, the one with the taskbar/clock on Windows or the menu bar on macOS by default.
 - **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
@@ -173,7 +177,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 2 | **Settings for real:** the settings window reads and saves every option from the spec | ✅ Done |
 | 3 | **Timer engine:** counts screen-on time, pauses when locked or asleep (the brain, with automatic tests) | ✅ Done |
 | 4 | **Blink reminders:** the small corner toast that fades out | ✅ Done |
-| 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ⏳ |
+| 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ✅ Done |
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ⏳ |
 | 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ⏳ |
 | 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ⏳ |
@@ -363,6 +367,26 @@ The spec says the break timer counts **screen-on, unlocked time**, not keyboard/
 - **What happened:** While testing, a PowerShell command saved `settings.json` with a hidden **BOM** (byte order mark: three invisible bytes some Windows tools put at the start of text files). The JSON reader rejects files that start with it.
 - **Decision:** The app now ignores a BOM when reading, so hand-editing the file in older Notepad versions can't "corrupt" it.
 
+### D33 · What the break screen looks like and how it behaves
+- **Every monitor is covered**, one window per monitor, each sized to that monitor's exact pixels. (Your setup has two monitors, and both got covered in testing.)
+- **A dark full-screen background** with a centered card: "Time for a break", how many minutes of screen time led to it, one random suggestion (stretch, look far away, refill water…), and the buttons.
+- **Why dark and solid rather than a see-through dim?** See-through windows on macOS need a "private API" setting that Apple doesn't allow in the Mac App Store (same reason as D11). A solid dark screen also does the job better: you can't keep reading through it. A see-through dim could be added later on Windows only.
+- **Buttons are disabled for the first 3 seconds.** If you're typing when the break appears, a stray Space or Enter could otherwise instantly press "I took a break" before you even saw it.
+- **"I took a break"** closes all break windows and restarts both timers. **"Snooze 5 min"** appears only when allowed (D11/D26).
+- **A small "On break for 0:42" clock** shows how long you've been away.
+- **"Take a break now"** is in the tray menu and in Settings (useful to try it out, or to start a break early).
+- **On macOS** the menu bar stays visible above the break screen. Covering it needs special window levels, and leaving it visible means the tray menu is always reachable.
+
+### D34 · Alt+F4 on the break screen counts as "I took a break"
+- **What happened:** During testing, the break screen appeared but its page failed to load. That was a mistake in the test setup, not the app. The page and its buttons never showed, and the first version *blocked* Alt+F4, so the only way out was killing the app from the terminal.
+- **Why it mattered:** In real life a page could fail to load too (e.g. a webview crash), and trapping someone behind full-screen windows is unacceptable.
+- **Decision:** Closing a break window by any means (Alt+F4) now counts as acknowledging the break and closes all of them. It's still a deliberate action, so the spec's "must acknowledge" holds, and there's always a way out.
+
+### D35 · Undecorated windows on Windows and invisible borders
+- **What happened:** The first break screen left an ~8-pixel strip of the desktop visible on the left edge.
+- **Why:** On Windows, a borderless window that has a drop shadow keeps an invisible resize border, which shifts the visible part over.
+- **Fix:** Break windows have the shadow turned off. The toast keeps its shadow, because that's what gives it rounded corners on Windows 11.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -416,6 +440,20 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
    - Set the interval to 1 minute: the timer showed the toast by itself.
    - The window you were typing in kept keyboard focus.
    - Settings restored afterwards.
+
+### Phase 5: break reminders
+1. `ui.rs` got `show_break` / `close_break`: one borderless, always-on-top window per monitor (D33).
+2. New commands: `take_break_now`, `get_break_info`, `finish_break`, `snooze_break`. New tray item: **Take a break now**. New screen: `src/views/BreakOverlay.tsx`.
+3. **Safety fix:** snoozing is only accepted when this break allows it. Otherwise the windows would close while the app still thought a break was on screen, and reminders would stop forever.
+4. **Bug:** thin uncovered strip at the screen edge (D35).
+5. **Test-setup mistake that revealed a real risk:** launched the app without its page server, so the break screen showed an error page and couldn't be closed (D34). Fixed, and the testing approach changed: the page server (Vite) now runs separately so the app can be restarted quickly.
+6. **Something the app did right that surprised us:** one re-test didn't show a break because ~10 minutes passed between setting the counter and restarting. The app correctly treated that as "away" and reset the timers (D27).
+7. **Verified:**
+   - Break appeared on both monitors and took focus.
+   - Buttons unlocked after 3 s.
+   - **Snooze** closed it and set the timer to fire again in 5 minutes.
+   - **I took a break** closed it and reset the timers to 0.
+   - **Alt+F4** closed the windows on both monitors and reset the timers.
 
 ---
 
