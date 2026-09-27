@@ -133,7 +133,7 @@ The layout is described in more detail as files are added (see the [build log](#
 - **Command (Tauri command).** A Rust function the frontend is allowed to call, like a phone line between the two halves. Example: the settings page calls `get_settings`, and Rust answers with the saved settings.
 - **Event.** A one-way message ("hey, something happened"), as opposed to a command, which is a question with an answer.
 - **JSON.** A simple text format for data, like `{ "intervalMinutes": 20 }`. Our settings file is JSON, so you can open it in Notepad and read it.
-- **App-data directory.** The folder where each operating system expects apps to keep their files. On Windows it's `C:\Users\<you>\AppData\Roaming\com.screenbreak.app\`. On macOS it's `~/Library/Application Support/com.screenbreak.app/`.
+- **App-data directory.** The folder where each operating system expects apps to keep their files. On Windows it's `C:\Users\<you>\AppData\Roaming\com.screenbreak.desktop\`. On macOS it's `~/Library/Application Support/com.screenbreak.desktop/`.
 - **Schema.** The *shape* of data: which fields exist, what type each is, what the defaults are. Like the column headers of a spreadsheet.
 - **Serialize / deserialize.** Turning in-memory data into text (to save to a file) and back again. Rust's `serde` library does this for us.
 - **Crate.** A Rust library (Rust's word for "package").
@@ -214,7 +214,7 @@ Every meaningful choice, with **what** we decided, **why**, and what else we cou
 - **Why:** It's what Tauri's official templates use: fast reloads, simple config. Port 1420 is Tauri's convention, and `strictPort` makes it fail loudly instead of silently picking another port that Tauri wouldn't find.
 
 ### D5 · Placeholder name and app identifier
-- **Decision:** Project name `screen-break-app`, app identifier `com.screenbreak.app`.
+- **Decision:** Project name `screen-break-app`, app identifier `com.screenbreak.app`. *(Later changed to `com.screenbreak.desktop`, see D44.)*
 - **Why:** You haven't picked a name yet, so we used an obvious placeholder instead of inventing one.
 - **Important for later:** The **identifier** decides the settings folder location (`AppData\Roaming\com.screenbreak.app`). Once real users install the app, changing it makes the app "forget" their settings. **Change it before the first public release.** To rename, update:
   - `package.json` → `"name"`
@@ -556,4 +556,4 @@ cd src-tauri; cargo test; cd ..   # run the automatic tests of the timer logic
 npm run tauri build               # build the final app + installer (in src-tauri\target\release\bundle)
 ```
 
-Where your settings live: `%APPDATA%\com.screenbreak.app\settings.json` (paste that into File Explorer's address bar).
+Where your settings live: `%APPDATA%\com.screenbreak.desktop\settings.json` (paste that into File Explorer's address bar).

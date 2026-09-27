@@ -1,6 +1,6 @@
 [package]
 name = "screen-break-app"
-version = "0.0.0"
+version = "0.1.0"
 description = "Blink and screen-break reminders"
 edition = "2021"
 

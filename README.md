@@ -35,5 +35,5 @@ npm run tauri build            # release build + installer
 
 Settings are stored at:
 
-- Windows: `%APPDATA%\com.screenbreak.app\settings.json`
-- macOS: `~/Library/Application Support/com.screenbreak.app/settings.json`
+- Windows: `%APPDATA%\com.screenbreak.desktop\settings.json`
+- macOS: `~/Library/Application Support/com.screenbreak.desktop/settings.json`

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "screen-break-app",
-  "version": "0.0.0",
-  "identifier": "com.screenbreak.app",
+  "version": "0.1.0",
+  "identifier": "com.screenbreak.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
