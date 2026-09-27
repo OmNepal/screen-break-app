@@ -298,6 +298,12 @@ textarea {
   cursor: default;
 }
 
+.sound-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .preview-row {
   display: flex;
   justify-content: flex-end;
@@ -324,6 +330,46 @@ body:has(.toast) {
   animation:
     toast-in 0.35s ease-out,
     toast-out 0.5s ease-in calc(var(--duration) - 0.5s) forwards;
+}
+
+/* The "nudge": a quick buzz-like shake right after the toast slides in,
+   while the icon pulses outwards twice. Desktops can't vibrate, so this is
+   the silent way to catch the eye. */
+.toast.nudge {
+  animation:
+    toast-in 0.35s ease-out,
+    nudge 0.5s ease-in-out 0.35s,
+    toast-out 0.5s ease-in calc(var(--duration) - 0.5s) forwards;
+}
+
+.toast.nudge .toast-icon {
+  animation: pulse 0.9s ease-out 0.35s 2;
+}
+
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  45%,
+  75% {
+    transform: translateX(-5px);
+  }
+  30%,
+  60%,
+  90% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes pulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(91, 156, 240, 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 12px rgba(91, 156, 240, 0);
+  }
 }
 
 .toast-icon {
@@ -520,6 +566,8 @@ body:has(.break-screen) {
 
 @media (prefers-reduced-motion: reduce) {
   .toast,
+  .toast.nudge,
+  .toast.nudge .toast-icon,
   .toast .toast-icon svg,
   .break-screen {
     animation: none;

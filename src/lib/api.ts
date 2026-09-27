@@ -7,6 +7,7 @@ export const saveSettings = (settings: Settings) => invoke<Settings>("save_setti
 export const settingsFilePath = () => invoke<string>("settings_file_path");
 
 export const previewBlink = () => invoke<void>("preview_blink");
+export const testSound = (chime: "blink" | "break") => invoke<void>("test_sound", { chime });
 export const dismissBlink = () => invoke<void>("dismiss_blink");
 
 export interface BreakInfo {

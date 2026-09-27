@@ -133,6 +133,16 @@ export default function SettingsView() {
           />{" "}
           seconds
         </Row>
+        <Row label="Gentle shake when it appears" hint="Computers can't vibrate, so the popup gives a quick shake instead.">
+          <Switch checked={blink.nudge} onChange={(v) => update((s) => { s.blink.nudge = v; })} />
+        </Row>
+        <Row label="Play a sound" hint="A soft single chime.">
+          <SoundControls
+            checked={blink.sound}
+            onChange={(v) => update((s) => { s.blink.sound = v; })}
+            onTest={() => api.testSound("blink")}
+          />
+        </Row>
         <div className="preview-row">
           <button className="button" onClick={api.previewBlink}>
             Preview
@@ -169,6 +179,13 @@ export default function SettingsView() {
             minutes
           </Row>
         )}
+        <Row label="Play a sound" hint="Two rising notes when the break screen appears.">
+          <SoundControls
+            checked={brk.sound}
+            onChange={(v) => update((s) => { s.break.sound = v; })}
+            onTest={() => api.testSound("break")}
+          />
+        </Row>
         <div className="preview-row">
           <button className="button" onClick={api.takeBreakNow}>
             Take a break now
@@ -276,6 +293,18 @@ function Switch(props: { checked: boolean; onChange: (v: boolean) => void; label
       checked={props.checked}
       onChange={(e) => props.onChange(e.target.checked)}
     />
+  );
+}
+
+/** An on/off switch with a "Test sound" button next to it. */
+function SoundControls(props: { checked: boolean; onChange: (v: boolean) => void; onTest: () => void }) {
+  return (
+    <div className="sound-controls">
+      <button className="button small" onClick={props.onTest}>
+        Test sound
+      </button>
+      <Switch checked={props.checked} onChange={props.onChange} />
+    </div>
   );
 }
 

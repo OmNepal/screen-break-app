@@ -1,19 +1,21 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import * as api from "../lib/api";
+import type { BlinkSettings } from "../lib/settings";
 
 /** The small corner popup. The Rust side closes the window when time is up. */
 export default function BlinkToast() {
-  const [seconds, setSeconds] = useState<number | null>(null);
+  const [blink, setBlink] = useState<BlinkSettings | null>(null);
 
   useEffect(() => {
-    api.getSettings().then((s) => setSeconds(s.blink.reminderDurationSeconds));
+    api.getSettings().then((s) => setBlink(s.blink));
   }, []);
 
-  if (seconds === null) return null;
+  if (!blink) return null;
+  const seconds = blink.reminderDurationSeconds;
 
   return (
     <div
-      className="toast"
+      className={`toast ${blink.nudge ? "nudge" : ""}`}
       style={{ "--duration": `${seconds}s` } as CSSProperties}
       onClick={api.dismissBlink}
       title="Click to dismiss"

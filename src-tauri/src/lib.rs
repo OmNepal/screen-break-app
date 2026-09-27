@@ -5,6 +5,7 @@ mod meeting;
 mod platform;
 mod scheduler;
 mod settings;
+mod sound;
 mod timer;
 mod tray;
 mod ui;
@@ -24,6 +25,7 @@ pub fn run() {
             commands::save_settings,
             commands::settings_file_path,
             commands::preview_blink,
+            commands::test_sound,
             commands::dismiss_blink,
             commands::take_break_now,
             commands::get_break_info,

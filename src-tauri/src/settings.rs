@@ -50,6 +50,10 @@ pub struct BlinkSettings {
     pub interval_minutes: u32,
     pub reminder_duration_seconds: u32,
     pub session_mode: SessionMode,
+    /// A quick shake of the toast when it appears (desktops can't vibrate,
+    /// so this is the silent attention cue).
+    pub nudge: bool,
+    pub sound: bool,
 }
 
 impl BlinkSettings {
@@ -72,6 +76,7 @@ pub struct BreakSettings {
     /// At most one snooze per break.
     pub snooze_allowed: bool,
     pub snooze_minutes: u32,
+    pub sound: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -160,13 +165,15 @@ impl Default for BlinkSettings {
             interval_minutes: 20,
             reminder_duration_seconds: 12,
             session_mode: SessionMode::default(),
+            nudge: true,
+            sound: false,
         }
     }
 }
 
 impl Default for BreakSettings {
     fn default() -> Self {
-        Self { enabled: true, interval_minutes: 50, snooze_allowed: true, snooze_minutes: 5 }
+        Self { enabled: true, interval_minutes: 50, snooze_allowed: true, snooze_minutes: 5, sound: false }
     }
 }
 
@@ -279,6 +286,9 @@ mod tests {
         assert_eq!(file.settings.break_.interval_minutes, 45);
         assert!(file.settings.blink.enabled);
         assert_eq!(file.settings.meeting.detection, MeetingDetection::Prompt);
+        // Added later: the nudge is on and sounds are off for existing users too.
+        assert!(file.settings.blink.nudge);
+        assert!(!file.settings.blink.sound && !file.settings.break_.sound);
     }
 
     #[test]

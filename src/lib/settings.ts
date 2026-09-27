@@ -15,6 +15,9 @@ export interface BlinkSettings {
     sessionMinutes: number;
     reminderCount: number;
   };
+  /** Quick shake when the toast appears: the silent stand-in for vibration. */
+  nudge: boolean;
+  sound: boolean;
 }
 
 export interface BreakSettings {
@@ -22,6 +25,7 @@ export interface BreakSettings {
   intervalMinutes: number;
   snoozeAllowed: boolean;
   snoozeMinutes: number;
+  sound: boolean;
 }
 
 export interface MeetingSettings {

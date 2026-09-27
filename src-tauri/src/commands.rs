@@ -1,6 +1,11 @@
 //! Functions the frontend can call with `invoke("name", args)`.
 
-use crate::{core::SharedCore, settings::Settings, ui};
+use crate::{
+    core::SharedCore,
+    settings::Settings,
+    sound::{self, Chime},
+    ui,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -35,8 +40,13 @@ pub fn settings_file_path(core: State<'_, SharedCore>) -> String {
 /// "Preview" button in settings.
 #[tauri::command]
 pub async fn preview_blink(app: AppHandle) {
-    let secs = app.state::<SharedCore>().lock().unwrap().file.settings.blink.reminder_duration_seconds;
-    ui::show_blink(&app, secs as u64);
+    ui::show_blink(&app);
+}
+
+/// "Test sound" buttons in settings. Plays even if the sound is switched off.
+#[tauri::command]
+pub fn test_sound(chime: Chime) {
+    sound::play(chime);
 }
 
 /// Clicking the blink toast closes it early.

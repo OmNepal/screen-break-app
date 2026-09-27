@@ -1,6 +1,10 @@
 //! Creating and closing the app's windows.
 
-use crate::{core::SharedCore, scheduler::Reminder};
+use crate::{
+    core::SharedCore,
+    scheduler::Reminder,
+    sound::{self, Chime},
+};
 use std::{
     sync::atomic::{AtomicU64, Ordering},
     thread,
@@ -52,19 +56,20 @@ pub fn open_settings(app: &AppHandle) {
 /// Must be called without holding the core lock.
 pub fn show_reminder(app: &AppHandle, reminder: Reminder) {
     match reminder {
-        Reminder::Blink => {
-            let secs = app.state::<SharedCore>().lock().unwrap().file.settings.blink.reminder_duration_seconds;
-            show_blink(app, secs as u64);
-        }
+        Reminder::Blink => show_blink(app),
         Reminder::Break { .. } => show_break(app),
     }
 }
 
-/// Covers every monitor with a break screen. The windows can't be closed
-/// with Alt+F4 (see `lib.rs`), only with the buttons on the page.
+/// Covers every monitor with a break screen, and plays the break chime if
+/// that's switched on. Closing any of the windows (e.g. Alt+F4) counts as
+/// taking the break (see `lib.rs`). Must be called without holding the core lock.
 pub fn show_break(app: &AppHandle) {
     close_blink(app);
     close_break(app);
+    if app.state::<SharedCore>().lock().unwrap().file.settings.break_.sound {
+        sound::play(Chime::Break);
+    }
 
     let monitors = app.available_monitors().unwrap_or_default();
     let primary_pos = app.primary_monitor().ok().flatten().map(|m| *m.position());
@@ -122,10 +127,21 @@ pub fn close_break(app: &AppHandle) {
     }
 }
 
-/// Shows the small blink toast in the corner, then closes it after `secs`.
-/// It never takes keyboard focus, so it can't interrupt typing.
-pub fn show_blink(app: &AppHandle, secs: u64) {
+/// Shows the small blink toast in the corner (plus the chime, if switched
+/// on), then closes it after the configured number of seconds. It never
+/// takes keyboard focus, so it can't interrupt typing. Must be called
+/// without holding the core lock.
+pub fn show_blink(app: &AppHandle) {
+    let (secs, play_sound) = {
+        let core = app.state::<SharedCore>();
+        let core = core.lock().unwrap();
+        let blink = &core.file.settings.blink;
+        (blink.reminder_duration_seconds as u64, blink.sound)
+    };
     close_blink(app);
+    if play_sound {
+        sound::play(Chime::Blink);
+    }
     let Some((x, y)) = toast_position(app, TOAST_WIDTH, TOAST_HEIGHT) else {
         return;
     };

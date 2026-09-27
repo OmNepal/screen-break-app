@@ -21,6 +21,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 # Listing running programs, to notice meeting apps (see src/meeting.rs)
 sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+# Playing the reminder chimes (see src/sound.rs)
+rodio = { version = "0.22", default-features = false, features = ["playback"] }
 
 # Screen-lock detection (see src/platform.rs)
 [target.'cfg(windows)'.dependencies]
