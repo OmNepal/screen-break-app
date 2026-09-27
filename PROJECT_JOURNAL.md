@@ -188,6 +188,11 @@ screen-break-app/
 - **Bundle identifier.** An app's unique internal ID in reverse-domain style (`com.company.product`). The OS uses it to keep the app's settings folder separate from other apps'.
 - **Sine wave.** The purest, smoothest kind of tone, like a tuning fork. Our chimes are sine waves that fade away over about a second.
 - **Haptics.** Feedback you feel (vibration, taps). Phones have it, and some trackpads have a tiny version. Ordinary computers don't.
+- **GitHub Release.** A download page attached to a specific version of a project on GitHub, with the installers as clickable files.
+- **Draft release.** A release only you can see, until you press Publish.
+- **Git tag.** A permanent label on one commit, like a bookmark named `v0.2.0`. Pushing one starts the Release workflow.
+- **Universal binary (Mac).** One app that contains versions for both Apple Silicon and Intel processors.
+- **Notarization (Mac).** Apple scanning a signed app and approving it, so macOS opens it without warnings.
 - **Label (window label).** The internal name the app gives each window, like `settings` or `blink`. Not shown to you.
 - **Capabilities / permissions (Tauri).** Security rules listing what each window's web page is allowed to ask the backend to do. It limits the damage if a page ever misbehaves.
 
@@ -492,6 +497,37 @@ Measured on the release build:
 - **Meeting mode silences sounds too**, because reminders don't appear at all during meeting mode.
 - **Old settings files** get the new fields automatically: nudge on, sounds off (tested).
 
+### D49 · How other people get the app: installers on a GitHub Release
+- **You asked:** do normal, non-technical people have to use the terminal?
+- **Answer: no.** The terminal is only for us, the developers. The build already produces ordinary installers: a setup `.exe` for Windows (double-click → Next → Install) and a `.dmg` for Mac (drag into Applications). What was missing was a place to download them from.
+- **Decision:** a new **Release** workflow (`.github/workflows/release.yml`). When we push a version tag (like `v0.2.0`), GitHub builds the installers on real Windows and Mac machines, runs all tests, and attaches the files to a **GitHub Release**: a download page with clickable files.
+  - The release starts as a **draft**. Only you can see it until you press **Publish release**. Nothing goes public by accident.
+  - The Mac installer is now **universal**: one `.dmg` that runs on both Apple Silicon (M1 and later) and older Intel Macs. The earlier build only ran on Apple Silicon.
+  - The manual **Build** workflow stays for quick checks. Tags now go only to Release, so the same work doesn't run twice.
+- **`INSTALL.md`:** a step-by-step guide written for non-technical people, including exactly what to click on the security warnings, where to find the eye icon, and how to uninstall. The release page links to it.
+- **Version 0.2.0:** a new version number, because sounds and the nudge are new features.
+
+### D50 · Two decisions only you can make before real people use it
+**1. Where people download it from.** The repository is **private**, so its Releases page is visible only to you (and anyone you add as a collaborator). The options:
+
+| Option | Cost | Notes |
+|---|---|---|
+| Make this repo **public** | Free | Simplest. Anyone can download, and anyone can also read the code (including this journal). |
+| A separate **public "releases-only" repo** | Free | Code stays private; only installers are public. A bit more setup. |
+| Your **own website** or a file-sharing link | Free–cheap | Upload the files from the release. Good for a landing page with the final name. |
+| Just **send the file** to a few friends | Free | Download it from your draft release and share it via email, Google Drive, etc. Fine for testing. |
+
+**2. Whether to pay for code signing** (removes the scary security warnings):
+
+| Platform | Without signing | With signing |
+|---|---|---|
+| Windows | Blue "Windows protected your PC" box: More info → Run anyway | Microsoft's *Azure Trusted Signing* (about $10/month) or a traditional certificate. The warning fades as more people install. |
+| macOS | "Apple cannot check it": System Settings → Privacy & Security → Open Anyway | *Apple Developer Program*, $99/year. The app is signed and "notarized" (scanned by Apple) and opens normally. |
+
+For a handful of friends, unsigned is fine with INSTALL.md's instructions. For "normal people" at larger scale, signing matters a lot, especially on Mac, where the extra steps put many people off.
+
+**Later, once downloads are public:** **automatic updates** (Tauri's updater plugin). The app would check the Releases page and offer "A new version is available", so people don't have to download each new version by hand. It needs a public download location first, which is why it waits for decision 1.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -609,6 +645,12 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
 4. Settings page: "Gentle shake when it appears", and "Play a sound" with a **Test sound** button in both cards.
 5. **Verified:** tests pass and the frontend type-checks. Your running `npm run tauri dev` picked up the changes by itself. The chimes weren't checked by ear. You were working in another app, so the assistant stopped taking control of the mouse and screen and left the listening test to you.
 6. Also fixed an outdated code comment that still said the break screen "can't be closed with Alt+F4" (it can since D34).
+
+### Phase 11: making it installable by anyone
+1. You asked whether non-technical people would need the terminal. They don't (D49).
+2. Added the Release workflow (draft GitHub Release with installers, universal Mac build) and the end-user `INSTALL.md`. Bumped to version 0.2.0.
+3. Tagged `v0.2.0` to produce the first draft release (see the result below).
+4. Wrote down the two decisions that are yours: where to publish, and whether to pay for signing (D50).
 
 ---
 

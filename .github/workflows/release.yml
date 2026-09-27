@@ -1,0 +1,70 @@
+# Publishes installers to a GitHub Release. Runs when a version tag is pushed:
+#
+#   git tag v0.2.0
+#   git push origin v0.2.0
+#
+# The release is created as a DRAFT: only you can see it until you press
+# "Publish release" on GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # needed to create the release and upload files to it
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # One .dmg that runs on both Apple Silicon (M1+) and Intel Macs.
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build installers and attach them to a draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: screen-break-app ${{ github.ref_name }}
+          releaseBody: |
+            ## Download
+
+            - **Windows:** `screen-break-app_…_x64-setup.exe`
+            - **Mac (Apple Silicon and Intel):** `screen-break-app_…_universal.dmg`
+
+            New to installing apps from the internet? See the step-by-step guide:
+            https://github.com/${{ github.repository }}/blob/main/INSTALL.md
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

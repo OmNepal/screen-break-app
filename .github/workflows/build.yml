@@ -1,13 +1,11 @@
 # Builds and tests the app on real Windows and macOS machines, and keeps the
-# installers as downloadable artifacts. Runs when started by hand from the
-# Actions tab, or when a version tag like v0.1.0 is pushed. (It doesn't run on
-# every push, because macOS build minutes are expensive on private repos.)
+# installers as downloadable artifacts. Runs only when started by hand from
+# the Actions tab (macOS build minutes are expensive on private repos).
+# Version tags run release.yml instead, which publishes a GitHub Release.
 name: Build
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 jobs:
   build:

@@ -8,6 +8,8 @@ A small menu bar / system tray app for macOS and Windows that reminds you to **b
 
 Built with [Tauri 2](https://tauri.app) (Rust) and React + TypeScript.
 
+**Just want to use it?** See **[INSTALL.md](INSTALL.md)**. Download the installer from Releases; no terminal needed.
+
 New to the project? Read **[PROJECT_JOURNAL.md](PROJECT_JOURNAL.md)**. It explains the tools, the structure, and every decision in plain language.
 
 ## Requirements
@@ -26,9 +28,12 @@ npm run tauri dev
 
 On Windows, use PowerShell rather than Git Bash (Git Bash's `link` command shadows the MSVC linker).
 
-## CI
+## CI and releases
 
-The **Build** workflow (Actions tab → Build → Run workflow, or push a `v*` tag) tests and builds installers on Windows and macOS. Download them from the run's Artifacts. Builds are unsigned, so expect a SmartScreen / Gatekeeper warning on first launch.
+- **Build** (Actions tab → Build → Run workflow): tests and builds installers on Windows and macOS, downloadable from the run's Artifacts.
+- **Release** (push a version tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`): tests, builds a Windows setup `.exe` / `.msi` and a universal macOS `.dmg`, and attaches them to a **draft** GitHub Release. Review it, then press *Publish release*.
+
+Builds are unsigned, so expect a SmartScreen / Gatekeeper warning on first launch (see INSTALL.md).
 
 ## Test and build
 
