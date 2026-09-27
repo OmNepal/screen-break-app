@@ -29,6 +29,8 @@ pub fn run() {
             commands::get_break_info,
             commands::finish_break,
             commands::snooze_break,
+            commands::get_meeting_prompt,
+            commands::answer_meeting_prompt,
         ])
         .on_window_event(|window, event| {
             // Closing one break screen (e.g. Alt+F4) counts as acknowledging the

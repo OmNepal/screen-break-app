@@ -180,7 +180,10 @@ export default function SettingsView() {
         title="Meeting mode"
         description="Turn it on from the tray menu to mute all reminders during calls and screen shares."
       >
-        <Row label="When a meeting app opens">
+        <Row
+          label="When a meeting app opens"
+          hint="Works for desktop apps. Meetings in a browser tab (like Google Meet) can't be detected, so use the tray menu for those."
+        >
           <select
             value={meeting.detection}
             onChange={(e) => update((s) => { s.meeting.detection = e.target.value as MeetingDetection; })}

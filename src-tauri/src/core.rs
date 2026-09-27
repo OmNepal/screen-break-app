@@ -3,7 +3,8 @@
 
 use crate::scheduler::{Config, Reminder, Scheduler};
 use crate::tray::TrayView;
-use crate::settings::{self, MeetingMode, SettingsFile};
+use crate::meeting::{Change, Detector};
+use crate::settings::{self, MeetingDetection, MeetingMode, SettingsFile};
 use std::{
     path::PathBuf,
     sync::Mutex,
@@ -15,12 +16,21 @@ pub type SharedCore = Mutex<Core>;
 /// How often the timer counters are written to disk (seconds).
 const PERSIST_EVERY_SECS: u64 = 30;
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum PromptAction {
+    None,
+    Show(String),
+    Close,
+}
+
 pub struct Core {
     pub dir: PathBuf,
     pub file: SettingsFile,
     pub sched: Scheduler,
     /// Whether the break screen currently showing offers a snooze button.
     pub break_can_snooze: bool,
+    /// The meeting app the "turn on meeting mode?" prompt is asking about.
+    pub prompt_app: Option<String>,
     last_persist: u64,
 }
 
@@ -34,7 +44,7 @@ impl Core {
         let cfg = Config::from(&file.settings);
         let st = &file.state;
         let sched = Scheduler::restore(&cfg, st.blink_elapsed_seconds, st.break_elapsed_seconds, st.saved_at, now);
-        Self { dir, file, sched, break_can_snooze: false, last_persist: now }
+        Self { dir, file, sched, break_can_snooze: false, prompt_app: None, last_persist: now }
     }
 
     pub fn config(&self) -> Config {
@@ -107,6 +117,49 @@ impl Core {
 
     pub fn in_meeting(&self) -> bool {
         self.file.state.meeting_mode.active
+    }
+
+    /// Reacts to a meeting app starting or quitting. Returns what the UI
+    /// should do about the "turn on meeting mode?" prompt.
+    pub fn on_meeting_app(&mut self, change: Change) -> PromptAction {
+        match change {
+            Change::Started(app) => {
+                if self.in_meeting() {
+                    return PromptAction::None;
+                }
+                match self.file.settings.meeting.detection {
+                    MeetingDetection::Off => PromptAction::None,
+                    MeetingDetection::Auto => {
+                        self.start_meeting(None, Some(app));
+                        PromptAction::None
+                    }
+                    MeetingDetection::Prompt => {
+                        self.prompt_app = Some(app.clone());
+                        PromptAction::Show(app)
+                    }
+                }
+            }
+            Change::Stopped(app) => {
+                if self.file.state.meeting_mode.app.as_deref() == Some(app.as_str()) {
+                    self.end_meeting();
+                }
+                if self.prompt_app.as_deref() == Some(app.as_str()) {
+                    self.prompt_app = None;
+                    return PromptAction::Close;
+                }
+                PromptAction::None
+            }
+        }
+    }
+
+    /// Meeting mode that's tied to an app ends if that app is gone, e.g.
+    /// after a restart, or if it quit while detection was switched off.
+    pub fn end_meeting_if_app_gone(&mut self, detector: &Detector) {
+        if let Some(app) = &self.file.state.meeting_mode.app {
+            if !detector.is_running(app) {
+                self.end_meeting();
+            }
+        }
     }
 
     pub fn tray_view(&self) -> TrayView {
@@ -186,6 +239,38 @@ mod tests {
         assert_eq!(core.status_line(), "Meeting mode on until you turn it off");
         core.end_meeting();
         assert!(!core.in_meeting());
+        let _ = std::fs::remove_dir_all(&core.dir);
+    }
+
+    #[test]
+    fn meeting_app_detection_follows_the_setting() {
+        let mut core = core_in_temp_dir("detection");
+        let zoom = || Change::Started("zoom".into());
+
+        core.file.settings.meeting.detection = MeetingDetection::Off;
+        assert_eq!(core.on_meeting_app(zoom()), PromptAction::None);
+        assert!(!core.in_meeting());
+
+        core.file.settings.meeting.detection = MeetingDetection::Prompt;
+        assert_eq!(core.on_meeting_app(zoom()), PromptAction::Show("zoom".into()));
+        assert!(!core.in_meeting(), "prompt mode only asks");
+        assert_eq!(core.on_meeting_app(Change::Stopped("zoom".into())), PromptAction::Close);
+
+        core.file.settings.meeting.detection = MeetingDetection::Auto;
+        core.on_meeting_app(zoom());
+        assert!(core.in_meeting());
+        assert_eq!(core.status_line(), "Meeting mode on while Zoom is open");
+        core.on_meeting_app(Change::Stopped("zoom".into()));
+        assert!(!core.in_meeting(), "ends when the app quits");
+        let _ = std::fs::remove_dir_all(&core.dir);
+    }
+
+    #[test]
+    fn app_quitting_does_not_end_manual_meeting_mode() {
+        let mut core = core_in_temp_dir("manual-vs-app");
+        core.start_meeting(Some(60), None);
+        core.on_meeting_app(Change::Stopped("zoom".into()));
+        assert!(core.in_meeting());
         let _ = std::fs::remove_dir_all(&core.dir);
     }
 

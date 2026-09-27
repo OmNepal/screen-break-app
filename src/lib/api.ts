@@ -19,3 +19,10 @@ export const takeBreakNow = () => invoke<void>("take_break_now");
 export const getBreakInfo = () => invoke<BreakInfo>("get_break_info");
 export const finishBreak = () => invoke<void>("finish_break");
 export const snoozeBreak = () => invoke<void>("snooze_break");
+
+export interface MeetingPromptInfo {
+  appName: string;
+}
+
+export const getMeetingPrompt = () => invoke<MeetingPromptInfo | null>("get_meeting_prompt");
+export const answerMeetingPrompt = (accept: boolean) => invoke<void>("answer_meeting_prompt", { accept });

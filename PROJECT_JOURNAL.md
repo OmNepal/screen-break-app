@@ -184,7 +184,7 @@ We build in small steps. Each step ends with something that works and gets commi
 | 5 | **Break reminders:** the full-screen overlay with a dismiss button and one snooze | ✅ Done |
 | 6 | **Meeting mode (manual):** tray submenu with durations, suppresses all reminders | ✅ Done |
 | 7 | **Polish:** tray status line, only one copy running, start at login, hide Dock icon on Mac | ✅ Done |
-| 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ⏳ |
+| 8 | **Stretch (v1.5):** notice when Zoom/Teams/Webex starts and offer meeting mode | ✅ Done |
 | 9 | **Cross-platform check + packaging:** GitHub builds on Windows and macOS, installers | ⏳ |
 
 **Not planned for v1** (per the spec): iPhone app, camera/microphone-based meeting detection, calendar integration, usage history.
@@ -423,6 +423,22 @@ The spec says the break timer counts **screen-on, unlocked time**, not keyboard/
 - **Line endings:** Windows and macOS mark the end of a line in text files differently (CRLF vs. LF). A `.gitattributes` file tells Git to store everything with LF, so the project looks identical on both systems. (This also silences the "LF will be replaced by CRLF" warnings.)
 - **No browser right-click menu** (Back / Reload / Print) in the installed app, since it makes no sense in a settings window or break screen. Text boxes keep their copy/paste menu.
 
+### D42 · How meeting apps are detected (the v1.5 stretch goal)
+- **How:** every **5 seconds** the app looks at the list of running programs (using the `sysinfo` library) and checks whether any of them is on the watch list: Zoom, Microsoft Teams (new and classic), and Webex, with the right program names for Windows and macOS. You can edit the list in Settings.
+- **What happens when one starts** depends on Settings → Meeting mode → "When a meeting app opens":
+  - **Ask me** (default): a small card in the corner says "Zoom is running. Pause reminders until it closes?" with **Pause reminders** / **Not now**. It disappears by itself after a minute (same as "Not now").
+  - **Turn on meeting mode:** it just turns on, with no question.
+  - **Do nothing.**
+- **"Until it closes":** meeting mode started this way is tied to the app. When the app quits, meeting mode turns off by itself, and the status line says "Meeting mode on while Zoom is open".
+- **Apps already running when our app starts don't trigger the question.** Many people have Teams start at login, and being asked "Teams is running…" every morning would be annoying. Only apps that *start* while we're watching count.
+- **"Not now" means not until that app is closed and reopened.** No nagging.
+- **Honest limitation:** this detects that the *app* is open, not that you're *in a call*. Zoom or Teams may sit open all day. That's why the default is to ask rather than switch on automatically. Meetings in a browser tab (Google Meet, Zoom web) can't be seen this way at all, and the Settings page says so. Detecting the camera/microphone being in use would be more accurate, and the spec lists it as a v2 idea.
+- **The card sits just above where the blink toast appears**, so the two never overlap.
+
+### D43 · Where each check runs
+- The once-a-second timer and the every-5-seconds app scan share one background thread. The app scan is skipped entirely when detection is "Do nothing" (unless meeting mode is currently tied to an app, since then we still need to notice it quitting).
+- The program list is gathered *before* taking the shared-data lock, so the settings window never waits on it.
+
 ---
 
 ## 8. Build log: what happened, step by step
@@ -507,6 +523,18 @@ New files: `src-tauri/src/scheduler.rs`, `platform.rs`, `timer.rs`, `tray.rs`, `
 2. macOS: accessory mode and a template menu bar icon, `icons/tray-template.png` (D40).
 3. `.gitattributes` for line endings, and no right-click browser menu in the installed app (D41).
 4. **Verified:** second launch → still one process, and Settings opened in the running copy. Start-at-login gets tested with the installed app in Phase 9.
+
+### Phase 8: meeting app detection (stretch goal)
+1. `meeting.rs` got a `Detector` that lists running programs and reports which watched apps started or stopped (D42). The "what changed" comparison is a small pure function with a test, and one more test scans the **real** process list and finds its own test program.
+2. `core.rs` decides what to do per the setting (ask / auto / nothing), with 2 more tests. Total: **24 tests**.
+3. New prompt window (`src/views/MeetingPrompt.tsx`) and two commands, `get_meeting_prompt` / `answer_meeting_prompt`.
+4. Settings explains that browser-based meetings can't be detected.
+5. **Verified with a stand-in "meeting app":** temporarily added Notepad to the watch list, launched our app, then opened Notepad:
+   - Within 5 seconds the corner card said "notepad is running. Pause reminders until it closes?"
+   - Clicked **Pause reminders**: `meetingMode` became `active: true, app: notepad`.
+   - Closed Notepad: meeting mode turned itself **off**.
+   - Removed Notepad from the list afterwards.
+6. **Bug found in that test:** the card's camera icon was squashed because it inherited the blink toast's "blinking eye" animation. The animation now applies only to the blink toast.
 
 ---
 

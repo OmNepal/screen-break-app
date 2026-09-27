@@ -17,9 +17,15 @@ const TOAST_WIDTH: f64 = 340.0;
 const TOAST_HEIGHT: f64 = 92.0;
 const TOAST_MARGIN: f64 = 16.0;
 
+pub const MEETING_PROMPT_WINDOW: &str = "meeting-prompt";
+const PROMPT_WIDTH: f64 = 360.0;
+const PROMPT_HEIGHT: f64 = 124.0;
+const PROMPT_TIMEOUT_SECS: u64 = 60;
+
 /// Bumped every time a toast opens, so an old toast's close timer can't
-/// close a newer toast.
+/// close a newer toast. Same idea for the meeting prompt.
 static TOAST_GENERATION: AtomicU64 = AtomicU64::new(0);
+static PROMPT_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 fn page() -> WebviewUrl {
     WebviewUrl::App("index.html".into())
@@ -151,6 +157,50 @@ pub fn show_blink(app: &AppHandle, secs: u64) {
 
 pub fn close_blink(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(BLINK_WINDOW) {
+        let _ = win.destroy();
+    }
+}
+
+/// Asks "Zoom is running. Pause reminders until it closes?" in the corner.
+/// Sits just above where the blink toast goes, so the two never overlap.
+/// Goes away by itself after a minute (counts as "Not now"). The page asks
+/// the core which app it's about (`Core::prompt_app`).
+pub fn show_meeting_prompt(app: &AppHandle) {
+    close_meeting_prompt(app);
+    let Some((x, y)) = toast_position(app, PROMPT_WIDTH, PROMPT_HEIGHT) else {
+        return;
+    };
+    let offset = TOAST_HEIGHT + TOAST_MARGIN / 2.0;
+    let y = if cfg!(target_os = "macos") { y + offset } else { y - offset };
+    let result = WebviewWindowBuilder::new(app, MEETING_PROMPT_WINDOW, page())
+        .title("Meeting detected")
+        .inner_size(PROMPT_WIDTH, PROMPT_HEIGHT)
+        .position(x, y)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .background_color(Color(24, 25, 27, 255))
+        .build();
+    if let Err(e) = result {
+        eprintln!("failed to show meeting prompt: {e}");
+        return;
+    }
+
+    let generation = PROMPT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(PROMPT_TIMEOUT_SECS));
+        if PROMPT_GENERATION.load(Ordering::SeqCst) == generation {
+            app.state::<SharedCore>().lock().unwrap().prompt_app = None;
+            close_meeting_prompt(&app);
+        }
+    });
+}
+
+pub fn close_meeting_prompt(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(MEETING_PROMPT_WINDOW) {
         let _ = win.destroy();
     }
 }

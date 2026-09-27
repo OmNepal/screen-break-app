@@ -73,7 +73,37 @@ pub fn get_break_info(core: State<'_, SharedCore>) -> BreakInfo {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingPrompt {
+    /// Friendly name, e.g. "Zoom".
+    app_name: String,
+}
+
+#[tauri::command]
+pub fn get_meeting_prompt(core: State<'_, SharedCore>) -> Option<MeetingPrompt> {
+    let core = core.lock().unwrap();
+    core.prompt_app.as_deref().map(|app| MeetingPrompt { app_name: crate::meeting::display_name(app) })
+}
+
 // These close the very window that calls them, so they're async too.
+
+/// "Pause reminders" (accept) or "Not now" on the meeting prompt.
+#[tauri::command]
+pub async fn answer_meeting_prompt(app: AppHandle, accept: bool) {
+    {
+        let core = app.state::<SharedCore>();
+        let mut core = core.lock().unwrap();
+        if let Some(meeting_app) = core.prompt_app.take() {
+            if accept {
+                core.start_meeting(None, Some(meeting_app));
+                ui::close_blink(&app);
+            }
+        }
+    }
+    ui::close_meeting_prompt(&app);
+    crate::tray::refresh(&app);
+}
 
 #[tauri::command]
 pub async fn finish_break(app: AppHandle) {
